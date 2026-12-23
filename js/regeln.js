@@ -4,14 +4,14 @@
 // Alle Werte, die das Spielgefühl prägen. In Klammern die Zeile im Regelblatt.
 export const K = {
   DT: 1 / 120,          // fester Rechenschritt
-  BREITE: 0.68,         // Thekenbreite (etwas breiter, Aron 23.12.2026)
-  LAENGE: 1.3,          // Thekenlänge (deutlich länger, Aron 23.12.2026)
+  BREITE: 0.68,         // Thekenbreite
+  LAENGE: 1.3,          // Thekenlänge
   START_Y: 0.105,       // hier steht das bereite Glas (1)
   LINIE: 0.235,         // weiße Linie (21)
   V0: 2.21,             // Starttempo: gemessen 1,7 Thekenlängen/s, mal LAENGE (5)
   BREMSE: 1.69,         // Bremsen des geschossenen Glases: gemessen 1,3, mal LAENGE (6)
   LADEZEIT: 0.6,        // nächstes Glas bereit, gemessen (13)
-  KETTENSCHRITT: 0.09,  // Abstand der Schritte einer Kette; gemessen 0,13, auf Arons Wunsch schneller (11)
+  KETTENSCHRITT: 0.09,  // Abstand der Schritte einer Kette; gemessen 0,13, auf Wunsch schneller (11)
   KETTENFENSTER: 0.5,   // so lange zählt ein neues Glas noch zur laufenden Kette
   WACHSEN: 0.09,        // so lange wächst ein neues Glas auf seine Größe (18)
   FEIER: 0.9,           // so lange bleibt Stufe 10 stehen (22)
@@ -20,7 +20,7 @@ export const K = {
   RADIUS: [0, 0.045, 0.054, 0.064, 0.075, 0.09, 0.108, 0.126, 0.151, 0.175, 0.197],
   // Nachschub: Gewicht je Stufe, nur 1–6, kleine oft (14, 15). Stufen 7–10 entstehen nur durch Verschmelzen.
   GEWICHT: [0, 30, 25, 19, 13, 8, 5],
-  // Nachschub wächst mit den Punkten: ab so vielen Punkten kommt die Stufe dazu (Aron, 23.12.2026)
+  // Nachschub wächst mit den Punkten: ab so vielen Punkten kommt die Stufe dazu
   AB: [0, 0, 0, 800, 3000, 9000, 25000],
   PUNKTE: [0, 0, 10, 20, 40, 80, 150, 300, 600, 1200, 5000],
   KETTENBONUS: 0.25, KETTENBONUS_MAX: 1,
