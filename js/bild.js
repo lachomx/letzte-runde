@@ -10,6 +10,7 @@ const norm = a => { const l = Math.hypot(...a); return [a[0] / l, a[1] / l, a[2]
 const kreuz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const ORT = SZENE.kamera.ort, F_ = norm(sub(SZENE.kamera.blick, ORT)), R_ = norm(kreuz(F_, [0, 0, 1])), O_ = kreuz(R_, F_);
 const TAN = Math.tan(SZENE.kamera.vfov * Math.PI / 360), SEITE = BX / HY;
+const FLACH = Math.abs(F_[2]); // so stark ist ein Kreis auf der Theke gestaucht
 const aus = [0, 0, 0];
 // Punkt auf der Theke (x, y, Höhe) → Bildpunkt (u, v) im ganzen Szenenbild und Tiefe
 function proj(x, y, h = 0) {
@@ -46,9 +47,8 @@ export function erzeuge(canvas) {
     const bw = Math.round(b * dpr), bh = Math.round(h * dpr);
     if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; }
     // Kasten um die Theke im Szenenbild, oben mit Luft für hohe Gläser
-    const x0 = proj(-.022, 0)[0], x1 = proj(K.BREITE + .022, 0)[0], y1 = proj(0, -.04, -.05)[1] + 6, y0 = proj(K.BREITE / 2, 1, .14)[1];
-    const rand = Math.min(14, platz.width * .035);
-    F = Math.min((platz.width + 2 * rand) / (x1 - x0), platz.height / (y1 - y0));
+    const x0 = proj(-.024, -.035)[0], x1 = proj(K.BREITE + .024, -.035)[0], y1 = proj(0, -.04, -.05)[1] + 6, y0 = proj(K.BREITE / 2, 1, .2)[1];
+    F = Math.min((platz.width + 12) / (x1 - x0), platz.height / (y1 - y0));
     ox = platz.left + platz.width / 2 - (x0 + x1) / 2 * F; oy = platz.top + platz.height / 2 - (y0 + y1) / 2 * F;
   }
   const sx = u => ox + u * F, sy = v => oy + v * F;
@@ -61,7 +61,7 @@ export function erzeuge(canvas) {
     if (alpha < 1) c.globalAlpha = alpha;
     if (kreise) {
       const rx = K.RADIUS[s] * PX_REF * m * F * skala;
-      c.fillStyle = FARBE[s]; c.beginPath(); c.ellipse(px, py, rx, rx * .9, 0, 0, 6.2832); c.fill();
+      c.fillStyle = FARBE[s]; c.beginPath(); c.ellipse(px, py, rx, rx * FLACH, 0, 0, 6.2832); c.fill();
       c.fillStyle = '#fff'; c.font = `600 ${Math.max(9, rx * .9)}px -apple-system, system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, px, py);
     } else {
       const g = SZENE.glaeser[s], k = F * m * skala;
@@ -71,7 +71,7 @@ export function erzeuge(canvas) {
   }
   function ellipse(x, y, r, breite, farbe, alpha) {
     const p = proj(x, y), m = TIEFE_REF / p[2], rx = r * PX_REF * m * F;
-    c.globalAlpha = alpha; c.strokeStyle = farbe; c.lineWidth = breite; c.beginPath(); c.ellipse(sx(p[0]), sy(p[1]), rx, rx * .9, 0, 0, 6.2832); c.stroke(); c.globalAlpha = 1;
+    c.globalAlpha = alpha; c.strokeStyle = farbe; c.lineWidth = breite; c.beginPath(); c.ellipse(sx(p[0]), sy(p[1]), rx, rx * FLACH, 0, 0, 6.2832); c.stroke(); c.globalAlpha = 1;
   }
   function schrift(text, px, py, groesse, alpha, farbe = '#fff') {
     c.globalAlpha = alpha; c.font = `600 ${groesse}px -apple-system, system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';

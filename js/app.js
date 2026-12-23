@@ -32,7 +32,7 @@ function zeigeStand(sofort) {
     const zl = zielzeile(z.punkte, stand.best), e = $('zielzeile');
     if (zl.text !== gezeigt.ziel) { e.textContent = zl.text; e.classList.toggle('best', zl.best); gezeigt.ziel = zl.text; }
   }
-  if (z.naechstes !== gezeigt.naechstes) { const i = $('naechstes'); i.src = bildVon(z.naechstes); i.alt = STUFEN[z.naechstes]; gezeigt.naechstes = z.naechstes; }
+  if (z.naechstes !== gezeigt.naechstes) { const i = $('naechstes'); i.src = bildVon(z.naechstes); i.alt = STUFEN[z.naechstes]; i.classList.remove('neu'); void i.offsetWidth; i.classList.add('neu'); gezeigt.naechstes = z.naechstes; }
   const hoch = Math.max(K.GEWICHT.length - 1, z.hoechste);
   if (hoch !== gezeigt.hoechste) {
     gezeigt.hoechste = hoch;

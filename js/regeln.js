@@ -16,17 +16,20 @@ export const K = {
   FEIER: 0.9,           // so lange bleibt Stufe 10 stehen (22)
   FRIST: 3,             // Warnzeit an der Linie
   // Radius je Stufe (19). Index 0 ist unbenutzt.
-  RADIUS: [0, 0.026, 0.030, 0.034, 0.038, 0.043, 0.048, 0.054, 0.061, 0.069, 0.095],
+  RADIUS: [0, 0.040, 0.048, 0.057, 0.067, 0.080, 0.095, 0.113, 0.134, 0.155, 0.175],
   // Nachschub: Gewicht je Stufe, nur 1–6, kleine oft (14, 15). Stufen 7–10 entstehen nur durch Verschmelzen.
   GEWICHT: [0, 30, 25, 19, 13, 8, 5],
+  // Nachschub wächst mit den Punkten: ab so vielen Punkten kommt die Stufe dazu (Aron, 23.12.2026)
+  AB: [0, 0, 0, 250, 1000, 3000, 8000],
   PUNKTE: [0, 0, 10, 20, 40, 80, 150, 300, 600, 1200, 5000],
   KETTENBONUS: 0.25, KETTENBONUS_MAX: 1,
   MASSE: 2,             // Masse ~ Radius hoch MASSE: größere stoßen mehr und rutschen weniger (7)
-  PRALL: 0.1,           // wie stark Gläser voneinander abprallen
-  WAND: 0.2,            // Abprall an der Seitenwand
-  DAEMPF: 24,           // gestoßene Gläser: Weg = Tempo / DAEMPF, schnell und weich zur Ruhe
-  MAX_WEG: 0.9,         // ein Stoß schiebt höchstens so viele eigene Breiten
-  FRONTAL: 0.85,        // ab diesem Anteil gilt ein Treffer als direkt, das Glas gleitet dann nicht weiter
+  SCHUB: 3,             // das geschossene Glas zählt beim Stoßen so viel schwerer: es schiebt sich nach hinten durch
+  PRALL: 0.2,           // wie stark Gläser voneinander abprallen
+  WAND: 0.3,            // Abprall an der Seitenwand
+  DAEMPF: 7,            // gestoßene Gläser: Weg = Tempo / DAEMPF, sie gleiten kurz aus
+  MAX_WEG: 2,         // ein Stoß schiebt höchstens so viele eigene Breiten
+  FEST: 0.12,           // langsamer als das nach einem Stoß: das geschossene Glas steckt fest und rutscht nicht weiter
   RUHE_V: 0.02,
   BERUEHR: 0.0015,      // so nah gilt als Berührung
 };
@@ -40,8 +43,9 @@ function zufall(z) { // mulberry32, Zustand liegt im Spielstand
   return ((t ^ t >>> 14) >>> 0) / 4294967296;
 }
 function zieh(z) {
-  const summe = K.GEWICHT.reduce((a, b) => a + b, 0); let x = zufall(z) * summe;
-  for (let s = 1; s < K.GEWICHT.length; s++) { x -= K.GEWICHT[s]; if (x < 0) return s; }
+  let summe = 0; for (let s = 1; s < K.GEWICHT.length; s++) if (z.punkte >= K.AB[s]) summe += K.GEWICHT[s];
+  let x = zufall(z) * summe;
+  for (let s = 1; s < K.GEWICHT.length; s++) if (z.punkte >= K.AB[s]) { x -= K.GEWICHT[s]; if (x < 0) return s; }
   return 1;
 }
 
@@ -77,7 +81,7 @@ export const ruht = z => z.aus || !(z.druck > 3e-4) && z.glaeser.every(g => g.vx
 // Gläser, die für die Verlustregel zählen: über der Linie und nicht mehr im freien Flug.
 export const zaehlende = z => z.glaeser.filter(g => !g.flug && !g.weg && g.y - g.r < K.LINIE - 1e-9);
 
-const masse = g => g.r ** K.MASSE;
+const masse = g => g.r ** K.MASSE * (g.flug ? K.SCHUB : 1);
 function waende(g) {
   if (g.x < g.r) { g.x = g.r; if (g.vx < 0) g.vx = -g.vx * K.WAND; }
   else if (g.x > K.BREITE - g.r) { g.x = K.BREITE - g.r; if (g.vx > 0) g.vx = -g.vx * K.WAND; }
@@ -125,7 +129,7 @@ export function schritt(z, ev) {
         const p = -(1 + K.PRALL) * vn / (1 / ma + 1 / mb);
         a.vx -= p / ma * nx; a.vy -= p / ma * ny; b.vx += p / mb * nx; b.vy += p / mb * ny;
         for (const [g, v0] of [[a, va], [b, vb]]) {
-          if (g.flug) { if (-vn > K.FRONTAL * v0) g.flug = false; }
+          if (g.flug && Math.hypot(g.vx, g.vy) < K.FEST) g.flug = false;
           if (!g.flug) { const max = K.DAEMPF * K.MAX_WEG * 2 * g.rz, v = Math.hypot(g.vx, g.vy); if (v > max) { g.vx *= max / v; g.vy *= max / v; } }
         }
         if (runde === 0 && -vn > 0.15) ev?.push({ art: 'stoss', s: Math.max(a.s, b.s), x: a.x + nx * a.r, y: a.y + ny * a.r, kraft: Math.min(1, -vn / K.V0), t: z.t });
