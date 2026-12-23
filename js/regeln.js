@@ -10,17 +10,17 @@ export const K = {
   V0: 1.7,              // Starttempo, gemessen (5)
   BREMSE: 1.3,          // Bremsen des geschossenen Glases, gemessen, grob (6)
   LADEZEIT: 0.6,        // nächstes Glas bereit, gemessen (13)
-  KETTENSCHRITT: 0.13,  // Abstand der Schritte einer Kette, gemessen (11)
+  KETTENSCHRITT: 0.09,  // Abstand der Schritte einer Kette; gemessen 0,13, auf Arons Wunsch schneller (11)
   KETTENFENSTER: 0.5,   // so lange zählt ein neues Glas noch zur laufenden Kette
-  WACHSEN: 0.12,        // so lange wächst ein neues Glas auf seine Größe (18)
+  WACHSEN: 0.09,        // so lange wächst ein neues Glas auf seine Größe (18)
   FEIER: 0.9,           // so lange bleibt Stufe 10 stehen (22)
   FRIST: 3,             // Warnzeit an der Linie
   // Radius je Stufe (19). Index 0 ist unbenutzt.
-  RADIUS: [0, 0.040, 0.048, 0.057, 0.067, 0.080, 0.095, 0.113, 0.134, 0.155, 0.175],
+  RADIUS: [0, 0.044, 0.053, 0.063, 0.074, 0.088, 0.105, 0.124, 0.147, 0.171, 0.193],
   // Nachschub: Gewicht je Stufe, nur 1–6, kleine oft (14, 15). Stufen 7–10 entstehen nur durch Verschmelzen.
   GEWICHT: [0, 30, 25, 19, 13, 8, 5],
   // Nachschub wächst mit den Punkten: ab so vielen Punkten kommt die Stufe dazu (Aron, 23.12.2026)
-  AB: [0, 0, 0, 250, 1000, 3000, 8000],
+  AB: [0, 0, 0, 800, 3000, 9000, 25000],
   PUNKTE: [0, 0, 10, 20, 40, 80, 150, 300, 600, 1200, 5000],
   KETTENBONUS: 0.25, KETTENBONUS_MAX: 1,
   MASSE: 2,             // Masse ~ Radius hoch MASSE: größere stoßen mehr und rutschen weniger (7)
@@ -32,7 +32,11 @@ export const K = {
   FEST: 0.12,           // langsamer als das nach einem Stoß: das geschossene Glas steckt fest und rutscht nicht weiter
   RUHE_V: 0.02,
   BERUEHR: 0.006,       // so nah gilt als Berührung: was nebeneinander aussieht, verschmilzt auch
-  MITNAHME: 0.6,        // so viel vom Schwung der beiden nimmt das neue Glas mit und rutscht damit weiter
+  SOG: 0.04,            // gleiche Gläser, die so nah stehen, ziehen sich an und rutschen zusammen
+  ZUG: 4,               // Stärke dieses Zugs
+  ZUGZEIT: 0.5,         // so lange zieht es höchstens; kommt etwas dazwischen, geben die Gläser Ruhe bis zum nächsten Stoß
+  DREIER: 2,            // drei auf einmal: gleiches Ergebnis, so viel mal die Punkte
+  MITNAHME: 0.9,        // so viel vom Schwung der beiden nimmt das neue Glas mit und rutscht damit weiter
 };
 
 export const punkteFuer = (stufe, kette) => stufe >= 10 ? K.PUNKTE[10]
@@ -113,11 +117,15 @@ export function schritt(z, ev) {
   for (let runde = 0; runde < 4; runde++) {
     for (let i = 0; i < G.length; i++) for (let j = i + 1; j < G.length; j++) {
       const a = G[i], b = G[j], rr = a.r + b.r; let dx = b.x - a.x, dy = b.y - a.y;
-      if (dx > rr + K.BERUEHR || dx < -rr - K.BERUEHR || dy > rr + K.BERUEHR || dy < -rr - K.BERUEHR) continue;
-      let dist = Math.hypot(dx, dy); if (dist > rr + K.BERUEHR) continue;
-      if (a.s === b.s && a.s < 10 && !a.weg && !b.weg) {
-        if (z.t >= a.reif && z.t >= b.reif) { if (runde === 0 && !a.fort && !b.fort) { a.fort = b.fort = true; paare.push(a, b); } continue; }
+      const gleich = a.s === b.s && a.s < 10 && !a.weg && !b.weg, weit = rr + (gleich ? K.SOG : K.BERUEHR);
+      if (dx > weit || dx < -weit || dy > weit || dy < -weit) continue;
+      let dist = Math.hypot(dx, dy); if (dist > weit) continue;
+      if (gleich && z.t >= a.reif && z.t >= b.reif) {
+        if (dist <= rr + K.BERUEHR) { if (runde === 0 && !a.fort && !b.fort) { a.fort = b.fort = true; paare.push(a, b); } }
+        else if (runde === 0 && dist > 1e-9 && !(a.zug > K.ZUGZEIT) && !(b.zug > K.ZUGZEIT)) { const zug = K.ZUG * dt / dist; a.zug = (a.zug || 0) + dt; b.zug = (b.zug || 0) + dt; if (!a.flug) { a.vx += dx * zug; a.vy += dy * zug; } if (!b.flug) { b.vx -= dx * zug; b.vy -= dy * zug; } }
+        continue;
       }
+      if (dist > rr + K.BERUEHR) continue;
       if (a.fort || b.fort || dist >= rr) continue;
       if (dist < 1e-9) { dx = 0; dy = 1e-6 * (a.id < b.id ? 1 : -1); dist = Math.abs(dy); }
       const nx = dx / dist, ny = dy / dist, ma = masse(a), mb = masse(b), tief = rr - dist;
@@ -133,6 +141,7 @@ export function schritt(z, ev) {
           if (g.flug && Math.hypot(g.vx, g.vy) < K.FEST) g.flug = false;
           if (!g.flug) { const max = K.DAEMPF * K.MAX_WEG * 2 * g.rz, v = Math.hypot(g.vx, g.vy); if (v > max) { g.vx *= max / v; g.vy *= max / v; } }
         }
+        if (-vn > 0.15) a.zug = b.zug = 0;
         if (runde === 0 && -vn > 0.15) ev?.push({ art: 'stoss', s: Math.max(a.s, b.s), x: a.x + nx * a.r, y: a.y + ny * a.r, kraft: Math.min(1, -vn / K.V0), t: z.t });
       }
       waende(a); waende(b);
@@ -142,15 +151,19 @@ export function schritt(z, ev) {
   // Verschmelzen: jedes Glas höchstens einmal je Schritt
   for (let i = 0; i < paare.length; i += 2) {
     const a = paare[i], b = paare[i + 1], s = a.s + 1;
+    // ein drittes gleiches Glas ganz in der Nähe geht mit auf: gleiches Ergebnis, mehr Punkte
+    let c = null; for (const g of G) if (g !== a && g !== b && g.s === a.s && !g.fort && !g.weg && z.t >= g.reif
+      && Math.min(Math.hypot(g.x - a.x, g.y - a.y) - g.r - a.r, Math.hypot(g.x - b.x, g.y - b.y) - g.r - b.r) <= K.SOG) { c = g; c.fort = true; break; }
     const kette = 1 + Math.max(z.t - a.kzeit <= K.KETTENFENSTER ? a.kette : 0, z.t - b.kzeit <= K.KETTENFENSTER ? b.kette : 0);
     const n = glas(z, s, (a.x * b.r + b.x * a.r) / (a.r + b.r), (a.y * b.r + b.y * a.r) / (a.r + b.r));
-    n.r = Math.max(a.r, b.r); n.vx = (a.vx + b.vx) * K.MITNAHME; n.vy = (a.vy + b.vy) * K.MITNAHME;
+    if (c) { n.x = (2 * n.x + c.x) / 3; n.y = (2 * n.y + c.y) / 3; }
+    n.r = Math.max(a.r, b.r); n.vx = (a.vx + b.vx + (c ? c.vx : 0)) * K.MITNAHME; n.vy = (a.vy + b.vy + (c ? c.vy : 0)) * K.MITNAHME;
     { const max = K.DAEMPF * K.MAX_WEG * 2 * n.rz, v = Math.hypot(n.vx, n.vy); if (v > max) { n.vx *= max / v; n.vy *= max / v; } }
     n.reif = z.t + K.KETTENSCHRITT; n.kette = kette; n.kzeit = z.t;
-    const punkte = punkteFuer(s, kette); z.punkte += punkte;
+    const punkte = punkteFuer(s, kette) * (c && s < 10 ? K.DREIER : 1); z.punkte += punkte;
     if (s > z.hoechste) z.hoechste = s; if (kette > z.ketteMax) z.ketteMax = kette;
-    G.splice(G.indexOf(a), 1); G.splice(G.indexOf(b), 1); waende(n); G.push(n);
-    ev?.push({ art: 'verschmelzen', s, x: n.x, y: n.y, kette, punkte, t: z.t });
+    G.splice(G.indexOf(a), 1); G.splice(G.indexOf(b), 1); if (c) G.splice(G.indexOf(c), 1); waende(n); G.push(n);
+    ev?.push({ art: 'verschmelzen', s, x: n.x, y: n.y, kette, punkte, drei: !!c, t: z.t });
     if (s === 10) { n.weg = z.t + K.FEIER; z.zehner++; ev?.push({ art: 'zehn', x: n.x, y: n.y, nr: z.zehner, t: z.t }); }
   }
   paare.length = 0;

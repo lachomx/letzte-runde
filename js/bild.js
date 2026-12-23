@@ -147,7 +147,7 @@ export function erzeuge(canvas) {
     if (e.art === 'verschmelzen') {
       effekt('ring', e.x, e.y, jetzt, ruhig ? 1 : 380 + e.s * 25, e.s);
       for (const a of effekte) if (a.art === 'text' && Math.abs(a.x - e.x) < .3 && Math.abs(a.y - e.y) < .14) a.art = '';
-      if (e.s < 10) effekt('text', e.x, e.y, jetzt, 900, e.s, (e.kette >= 2 ? `Kette ×${e.kette}  ` : '') + '+' + e.punkte.toLocaleString('de-DE'), e.kette);
+      if (e.s < 10) effekt('text', e.x, e.y, jetzt, 900, e.s, (e.drei ? 'Dreier  ' : '') + (e.kette >= 2 ? `Kette ×${e.kette}  ` : '') + '+' + e.punkte.toLocaleString('de-DE'), e.kette);
     } else if (e.art === 'stoss' && e.kraft > .25 && !ruhig) effekt('stoss', e.x, e.y, jetzt, 220, e.s, '', e.kraft);
     else if (e.art === 'zehn') effekt('zehn', e.x, e.y, jetzt, ruhig ? 1 : 1100, 10);
   }
