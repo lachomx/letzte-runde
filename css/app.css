@@ -1,0 +1,122 @@
+/* Letzte Runde. Farben und Schriften nur hier oben, siehe design.md. */
+:root {
+  --grund: #E9EBEC; --flaeche: #FFFFFF; --tinte: #14181B; --leise: #556064; --linie: #CDD3D6;
+  --messing: #7A5C22; --gefahr: #A52D17; --schleier: rgb(14 16 18 / .42);
+  --titel: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  --text: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --raus: cubic-bezier(.2, .8, .2, 1);
+  --oben: env(safe-area-inset-top, 0px); --unten: env(safe-area-inset-bottom, 0px);
+  --seite-l: env(safe-area-inset-left, 0px); --seite-r: env(safe-area-inset-right, 0px);
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --grund: #0E1012; --flaeche: #181B1E; --tinte: #ECEFF1; --leise: #9AA4A9; --linie: #2B3136; --messing: #D4AA5C; --gefahr: #FF8E70; --schleier: rgb(0 0 0 / .6); }
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body { background: var(--grund); color: var(--tinte); font: 400 1rem/1.4 var(--text); -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+::selection { background: var(--messing); color: var(--flaeche); }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--messing); outline-offset: 3px; }
+img { display: block; }
+
+#feld { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#feld.zieht { cursor: grabbing; }
+#rahmen { position: fixed; inset: 0; display: grid; grid-template: "kopf" auto "platz" 1fr "leiste" auto / 1fr; pointer-events: none;
+  padding: calc(var(--oben) + 10px) calc(var(--seite-r) + 16px) calc(var(--unten) + 10px) calc(var(--seite-l) + 16px); }
+#rahmen button, #rahmen a { pointer-events: auto; }
+#kopf { grid-area: kopf; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+#platz { grid-area: platz; min-height: 0; }
+#seite-links, #seite-rechts { display: none; }
+
+.stand { min-width: 0; }
+#punkte { display: block; font: 400 2.5rem/1 var(--titel); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+#punkte.neu { animation: tick .22s var(--raus); }
+@keyframes tick { from { transform: translateY(-3px); opacity: .6; } }
+#zielzeile { margin-top: 6px; color: var(--leise); font-size: .875rem; font-variant-numeric: tabular-nums; min-height: 1.25em; white-space: nowrap; }
+#zielzeile.best { color: var(--messing); }
+.rechts { display: flex; align-items: center; gap: 12px; }
+.naechstes { display: flex; align-items: center; gap: 8px; color: var(--leise); font-size: .875rem; }
+.naechstes img { width: 40px; height: 40px; object-fit: contain; }
+#pause { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--linie); fill: var(--tinte); transition: background-color .12s; }
+#pause:active { background: var(--linie); }
+
+#leiste { grid-area: leiste; }
+#stufenleiste { list-style: none; padding: 0; display: flex; justify-content: center; align-items: flex-end; gap: clamp(2px, 1.2vw, 10px); height: 44px; }
+#stufenleiste li { flex: 0 1 34px; opacity: .28; transition: opacity .3s; }
+#stufenleiste li.da { opacity: 1; }
+#stufenleiste img { width: 100%; height: 40px; object-fit: contain; object-position: bottom; }
+
+#warnung { position: fixed; left: 50%; bottom: calc(var(--unten) + 70px); transform: translateX(-50%); z-index: 3; pointer-events: none;
+  background: var(--tinte); color: var(--grund); border-radius: 10px; padding: 10px 14px 12px; font-weight: 600; font-size: .9375rem; text-align: center; white-space: nowrap; }
+#warnung i { display: block; height: 4px; margin-top: 8px; border-radius: 2px; background: color-mix(in srgb, var(--grund) 30%, transparent); overflow: hidden; }
+#warnung b { display: block; height: 100%; background: var(--grund); transform-origin: left; }
+#warnung[hidden], #blatt[hidden], #schleier[hidden] { display: none; }
+
+#schleier { position: fixed; inset: 0; z-index: 4; background: var(--schleier); animation: ein .22s var(--raus); }
+#blatt { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--flaeche); border-radius: 20px 20px 0 0; padding: 28px 24px calc(var(--unten) + 24px); animation: hoch .32s var(--raus); -webkit-user-select: none; }
+@keyframes ein { from { opacity: 0; } }
+@keyframes hoch { from { transform: translateY(24px); opacity: 0; } }
+#blatt h1 { font: 400 1.75rem/1.15 var(--titel); letter-spacing: -.02em; text-wrap: balance; }
+#blatt h1:focus { outline: none; }
+#blatt p { color: var(--leise); margin-top: 8px; text-wrap: pretty; }
+#blatt .gross { font: 400 3.5rem/1 var(--titel); letter-spacing: -.03em; color: var(--tinte); font-variant-numeric: tabular-nums; margin-top: 16px; }
+#blatt .signal { color: var(--messing); font-weight: 600; }
+.knoepfe { display: grid; gap: 10px; margin-top: 24px; }
+.knopf { min-height: 52px; padding: 12px 18px; border-radius: 12px; border: 1px solid var(--linie); font-weight: 600; text-align: center; transition: background-color .12s, transform .12s; }
+.knopf:active { transform: scale(.985); background: var(--linie); }
+.knopf.haupt { background: var(--tinte); color: var(--flaeche); border-color: var(--tinte); }
+.knopf.haupt:active { background: var(--leise); }
+/* in langen Listen bleibt der Knopf unten stehen */
+.knoepfe.unten { position: sticky; bottom: calc(-1 * var(--unten) - 24px); margin: 16px -24px calc(-1 * var(--unten) - 24px); padding: 12px 24px calc(var(--unten) + 24px); background: var(--flaeche); border-top: 1px solid var(--linie); }
+.reihe { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.liste { list-style: none; padding: 0; margin-top: 16px; }
+.liste li { display: grid; grid-template-columns: 56px 1fr auto; align-items: center; gap: 14px; padding: 8px 0; border-top: 1px solid var(--linie); }
+.liste li:first-child { border-top: 0; }
+.liste img { width: 56px; height: 52px; object-fit: contain; }
+.liste strong { font-weight: 600; }
+.liste small { display: block; color: var(--leise); font-size: .875rem; }
+.liste .wert { color: var(--leise); font-variant-numeric: tabular-nums; font-size: .9375rem; }
+.liste li.zu img { filter: grayscale(1); opacity: .3; }
+.liste li.zu strong { color: var(--leise); font-weight: 400; }
+.orden-reihe { display: flex; flex-wrap: wrap; gap: 14px 18px; margin-top: 16px; }
+.orden-reihe figure { width: 72px; text-align: center; font-size: .8125rem; color: var(--leise); }
+.orden-reihe img { width: 56px; height: 56px; margin: 0 auto 4px; }
+.schritte { list-style: none; padding: 0; margin-top: 16px; display: grid; gap: 12px; }
+.schritte li { color: var(--tinte); padding-left: 0; }
+
+#lade { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: var(--grund); font: 400 1.75rem var(--titel); letter-spacing: -.02em; transition: opacity .3s; }
+#lade.weg { opacity: 0; pointer-events: none; }
+.ohne { position: fixed; inset: auto 0 40% 0; text-align: center; z-index: 10; }
+
+/* iPad hoch und alles Breitere: Blätter als Dialog in der Mitte */
+@media (min-width: 640px) {
+  #blatt { left: 50%; right: auto; bottom: auto; top: 50%; width: min(460px, 92vw); transform: translate(-50%, -50%); border-radius: 20px; padding: 32px; animation: ein .22s var(--raus); }
+  .knoepfe.unten { bottom: -32px; margin: 16px -32px -32px; padding: 12px 32px 32px; }
+  #punkte { font-size: 3rem; }
+  #stufenleiste { height: 56px; } #stufenleiste li { flex-basis: 44px; } #stufenleiste img { height: 52px; }
+  #warnung { bottom: calc(var(--unten) + 90px); }
+}
+/* Quer (iPad quer, Mac): Theke in der Mitte, Stand links, Stufen rechts */
+@media (min-aspect-ratio: 11/10) and (min-width: 900px) {
+  #rahmen { grid-template: "links platz rechts" 1fr / minmax(200px, 1fr) minmax(0, 2.2fr) minmax(200px, 1fr); gap: 24px; padding: calc(var(--oben) + 32px) calc(var(--seite-r) + 40px) calc(var(--unten) + 32px) calc(var(--seite-l) + 40px); }
+  #kopf { grid-area: links; flex-direction: column; justify-content: flex-start; gap: 32px; }
+  .rechts { flex-direction: row-reverse; justify-content: flex-end; }
+  #leiste { display: none; }
+  #seite-links { display: block; grid-area: links; align-self: end; color: var(--leise); font-size: .9375rem; }
+  #seite-links strong { display: block; color: var(--tinte); font: 400 1.25rem var(--titel); margin-bottom: 2px; }
+  #seite-links p + p { margin-top: 16px; }
+  #seite-rechts { display: block; grid-area: rechts; align-self: center; justify-self: end; width: min(100%, 240px); }
+  #seite-rechts .liste { margin: 0; }
+  #seite-rechts .liste li { grid-template-columns: 40px 1fr; gap: 12px; padding: 5px 0; border: 0; opacity: .3; transition: opacity .3s; font-size: .9375rem; }
+  #seite-rechts .liste li.da { opacity: 1; }
+  #seite-rechts .liste img { width: 40px; height: 38px; }
+  #punkte { font-size: 3.5rem; }
+  #warnung { bottom: calc(var(--unten) + 28px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #blatt, #schleier, #punkte.neu { animation: none; }
+  .knopf, #stufenleiste li, #lade { transition: none; }
+}

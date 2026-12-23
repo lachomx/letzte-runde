@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Letzte Runde</title>
+<meta name="description" content="Gläser über die Theke schießen, gleiche Cocktails verschmelzen.">
+<meta name="theme-color" content="#E9EBEC" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1012" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Letzte Runde">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="bilder/icon-192.png">
+<link rel="apple-touch-icon" href="bilder/icon-180.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<canvas id="feld" aria-label="Theke. Ziehen zum Zielen, loslassen zum Schießen." role="img"></canvas>
+
+<main id="rahmen">
+  <header id="kopf">
+    <div class="stand">
+      <output id="punkte" aria-label="Punkte">0</output>
+      <p id="zielzeile"></p>
+    </div>
+    <div class="rechts">
+      <div class="naechstes" aria-live="off"><span>Nächstes</span><img id="naechstes" alt="" width="40" height="40"></div>
+      <button id="pause" type="button" aria-label="Pause"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+    </div>
+  </header>
+  <aside id="seite-links" aria-label="Fortschritt"></aside>
+  <div id="platz"></div>
+  <aside id="seite-rechts" aria-label="Stufen"></aside>
+  <footer id="leiste" aria-label="Die zehn Stufen"><ol id="stufenleiste"></ol></footer>
+</main>
+
+<div id="warnung" role="status" hidden><span>Glas über der Linie</span><i><b></b></i></div>
+<div id="schleier" hidden></div>
+<section id="blatt" role="dialog" aria-modal="true" aria-labelledby="blatt-titel" hidden></section>
+<p id="lade">Letzte Runde</p>
+<noscript><p class="ohne">Dieses Spiel braucht JavaScript.</p></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
