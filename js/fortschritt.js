@@ -1,7 +1,7 @@
 // Namen der Stufen, Ränge und Orden. Reine Daten und Rechnungen, ohne Bildschirm.
 export const STUFEN = [null, 'Kurzer', 'Negroni', 'Gin Tonic', 'Spritz', 'Espresso Martini', 'Mojito', 'Blue Lagoon', 'Piña Colada', 'Sangria', 'Bowle'];
 
-export const RAENGE = [[0, 'Aushilfe'], [1500, 'Tresenkraft'], [5000, 'Barkeeper'], [12000, 'Barchef'], [25000, 'Meistermixer'], [50000, 'Barlegende']];
+export const RAENGE = [[0, 'Aushilfe'], [3000, 'Tresenkraft'], [10000, 'Barkeeper'], [30000, 'Barchef'], [75000, 'Meistermixer'], [150000, 'Barlegende']];
 export const rang = best => RAENGE.findLast(r => best >= r[0]);
 export const naechsterRang = punkte => RAENGE.find(r => r[0] > punkte) ?? null;
 

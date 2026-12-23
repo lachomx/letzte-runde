@@ -31,7 +31,8 @@ export const K = {
   MAX_WEG: 2,         // ein Stoß schiebt höchstens so viele eigene Breiten
   FEST: 0.12,           // langsamer als das nach einem Stoß: das geschossene Glas steckt fest und rutscht nicht weiter
   RUHE_V: 0.02,
-  BERUEHR: 0.0015,      // so nah gilt als Berührung
+  BERUEHR: 0.006,       // so nah gilt als Berührung: was nebeneinander aussieht, verschmilzt auch
+  MITNAHME: 0.6,        // so viel vom Schwung der beiden nimmt das neue Glas mit und rutscht damit weiter
 };
 
 export const punkteFuer = (stufe, kette) => stufe >= 10 ? K.PUNKTE[10]
@@ -143,7 +144,8 @@ export function schritt(z, ev) {
     const a = paare[i], b = paare[i + 1], s = a.s + 1;
     const kette = 1 + Math.max(z.t - a.kzeit <= K.KETTENFENSTER ? a.kette : 0, z.t - b.kzeit <= K.KETTENFENSTER ? b.kette : 0);
     const n = glas(z, s, (a.x * b.r + b.x * a.r) / (a.r + b.r), (a.y * b.r + b.y * a.r) / (a.r + b.r));
-    n.r = Math.max(a.r, b.r); n.vx = (a.vx + b.vx) * 0.125; n.vy = (a.vy + b.vy) * 0.125;
+    n.r = Math.max(a.r, b.r); n.vx = (a.vx + b.vx) * K.MITNAHME; n.vy = (a.vy + b.vy) * K.MITNAHME;
+    { const max = K.DAEMPF * K.MAX_WEG * 2 * n.rz, v = Math.hypot(n.vx, n.vy); if (v > max) { n.vx *= max / v; n.vy *= max / v; } }
     n.reif = z.t + K.KETTENSCHRITT; n.kette = kette; n.kzeit = z.t;
     const punkte = punkteFuer(s, kette); z.punkte += punkte;
     if (s > z.hoechste) z.hoechste = s; if (kette > z.ketteMax) z.ketteMax = kette;

@@ -1,5 +1,5 @@
 // Alles beim ersten Besuch laden, danach immer aus dem Speicher. Bei jeder Änderung an der App FASSUNG erhöhen.
-const FASSUNG = 'letzterunde-202612231053';
+const FASSUNG = 'letzterunde-202612231106';
 const DATEIEN = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css',
   ...['app', 'bild', 'fortschritt', 'regeln', 'speicher', 'szene', 'ton'].map(n => `js/${n}.js`),
   'bilder/theke.webp', 'bilder/orden.webp', 'bilder/icon-180.png', 'bilder/icon-192.png', 'bilder/icon-512.png',
