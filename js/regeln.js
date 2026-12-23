@@ -1,14 +1,15 @@
 // Spielregeln und Physik. Kein Zugriff auf den Bildschirm, läuft auch in Node (Tests, Simulation).
-// Einheit: Thekenlänge = 1. y = 0 ist die vordere Kante, y = 1 die hintere. Der Zustand ist reines JSON.
+// Einheit: die Thekenlänge der Vorlage = 1. y = 0 ist die vordere Kante, y = K.LAENGE die hintere. Der Zustand ist reines JSON.
 
 // Alle Werte, die das Spielgefühl prägen. In Klammern die Zeile im Regelblatt.
 export const K = {
   DT: 1 / 120,          // fester Rechenschritt
-  BREITE: 0.62,         // Thekenbreite
-  START_Y: 0.085,       // hier steht das bereite Glas (1)
-  LINIE: 0.19,          // weiße Linie (21)
-  V0: 1.7,              // Starttempo, gemessen (5)
-  BREMSE: 1.3,          // Bremsen des geschossenen Glases, gemessen, grob (6)
+  BREITE: 0.68,         // Thekenbreite (etwas breiter, Aron 23.12.2026)
+  LAENGE: 1.3,          // Thekenlänge (deutlich länger, Aron 23.12.2026)
+  START_Y: 0.105,       // hier steht das bereite Glas (1)
+  LINIE: 0.235,         // weiße Linie (21)
+  V0: 2.21,             // Starttempo: gemessen 1,7 Thekenlängen/s, mal LAENGE (5)
+  BREMSE: 1.69,         // Bremsen des geschossenen Glases: gemessen 1,3, mal LAENGE (6)
   LADEZEIT: 0.6,        // nächstes Glas bereit, gemessen (13)
   KETTENSCHRITT: 0.09,  // Abstand der Schritte einer Kette; gemessen 0,13, auf Arons Wunsch schneller (11)
   KETTENFENSTER: 0.5,   // so lange zählt ein neues Glas noch zur laufenden Kette
@@ -16,7 +17,7 @@ export const K = {
   FEIER: 0.9,           // so lange bleibt Stufe 10 stehen (22)
   FRIST: 3,             // Warnzeit an der Linie
   // Radius je Stufe (19). Index 0 ist unbenutzt.
-  RADIUS: [0, 0.044, 0.053, 0.063, 0.074, 0.088, 0.105, 0.124, 0.147, 0.171, 0.193],
+  RADIUS: [0, 0.045, 0.054, 0.064, 0.075, 0.09, 0.108, 0.126, 0.151, 0.175, 0.197],
   // Nachschub: Gewicht je Stufe, nur 1–6, kleine oft (14, 15). Stufen 7–10 entstehen nur durch Verschmelzen.
   GEWICHT: [0, 30, 25, 19, 13, 8, 5],
   // Nachschub wächst mit den Punkten: ab so vielen Punkten kommt die Stufe dazu (Aron, 23.12.2026)
@@ -24,11 +25,11 @@ export const K = {
   PUNKTE: [0, 0, 10, 20, 40, 80, 150, 300, 600, 1200, 5000],
   KETTENBONUS: 0.25, KETTENBONUS_MAX: 1,
   MASSE: 2,             // Masse ~ Radius hoch MASSE: größere stoßen mehr und rutschen weniger (7)
-  SCHUB: 3,             // das geschossene Glas zählt beim Stoßen so viel schwerer: es schiebt sich nach hinten durch
+  SCHUB: 4,             // das geschossene Glas zählt beim Stoßen so viel schwerer: es schiebt sich nach hinten durch
   PRALL: 0.2,           // wie stark Gläser voneinander abprallen
   WAND: 0.3,            // Abprall an der Seitenwand
-  DAEMPF: 7,            // gestoßene Gläser: Weg = Tempo / DAEMPF, sie gleiten kurz aus
-  MAX_WEG: 2,         // ein Stoß schiebt höchstens so viele eigene Breiten
+  DAEMPF: 5.4,           // gestoßene Gläser: Weg = Tempo / DAEMPF, sie gleiten kurz aus
+  MAX_WEG: 3,         // ein Stoß schiebt höchstens so viele eigene Breiten
   FEST: 0.12,           // langsamer als das nach einem Stoß: das geschossene Glas steckt fest und rutscht nicht weiter
   RUHE_V: 0.02,
   BERUEHR: 0.006,       // so nah gilt als Berührung: was nebeneinander aussieht, verschmilzt auch
@@ -90,7 +91,7 @@ const masse = g => g.r ** K.MASSE * (g.flug ? K.SCHUB : 1);
 function waende(g) {
   if (g.x < g.r) { g.x = g.r; if (g.vx < 0) g.vx = -g.vx * K.WAND; }
   else if (g.x > K.BREITE - g.r) { g.x = K.BREITE - g.r; if (g.vx > 0) g.vx = -g.vx * K.WAND; }
-  if (g.y > 1 - g.r) { g.y = 1 - g.r; if (g.vy > 0) g.vy = 0; }
+  if (g.y > K.LAENGE - g.r) { g.y = K.LAENGE - g.r; if (g.vy > 0) g.vy = 0; }
   else if (g.y < g.r) { g.y = g.r; if (g.vy < 0) g.vy = 0; }
 }
 

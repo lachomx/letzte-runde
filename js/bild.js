@@ -2,6 +2,7 @@
 // hier wird nur mit derselben Kamera wie in werkzeuge/szene.py in die schräge Ansicht umgerechnet.
 import { K } from './regeln.js';
 import { SZENE } from './szene.js';
+import { G, bahn, ort, neu as neueGaeste, schritt as gaesteSchritt } from './gaeste.js';
 
 const [BX, HY] = SZENE.bild;
 // Kamera wie in Blender: Blick entlang f, r nach rechts, o nach oben
@@ -21,6 +22,7 @@ function proj(x, y, h = 0) {
   aus[2] = zc; return aus;
 }
 const TIEFE_REF = proj(SZENE.ref[0], SZENE.ref[1])[2];
+const TIEFE_BODEN = proj(SZENE.ref[0], SZENE.ref[1], G.BODEN)[2];
 const PX_REF = Math.abs(proj(SZENE.ref[0] + .5, SZENE.ref[1])[0] - proj(SZENE.ref[0] - .5, SZENE.ref[1])[0]); // Bildpunkte je Thekenlänge am Bezugspunkt
 
 // Farben für die Kreis-Fassung (ohne Bilder) und für Effekte
@@ -30,10 +32,12 @@ const MAX_EFFEKTE = 40;
 export function erzeuge(canvas) {
   const c = canvas.getContext('2d', { alpha: true });
   let dpr = 1, b = 0, h = 0, F = 1, ox = 0, oy = 0, kreise = false, sparsam = false, ruhig = false, dunkel = false;
-  const bilder = [], theke = new Image();
+  const bilder = [], theke = new Image(), major = new Image(); let majorDa = false;
+  const gaeste = neueGaeste(); let gaesteZeit = 0; const vorn = [], hinten = [];
   const lade = (img, src) => new Promise(ok => { img.onload = () => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(() => ok(true)); img.onerror = () => ok(false); img.src = src; });
   const geladen = Promise.all([lade(theke, 'bilder/theke.webp'), ...Array.from({ length: 10 }, (_, i) => { const im = new Image(); bilder[i + 1] = im; return lade(im, `bilder/glas-${String(i + 1).padStart(2, '0')}.webp`); })])
     .then(r => { kreise = r.includes(false); return !kreise; });
+  lade(major, 'bilder/major.webp').then(ok => { majorDa = ok; });
 
   const effekte = Array.from({ length: MAX_EFFEKTE }, () => ({ art: '', x: 0, y: 0, t0: 0, dauer: 0, s: 1, text: '', wert: 0 }));
   let naechster = 0, meldung = '', meldungBis = 0;
@@ -47,8 +51,9 @@ export function erzeuge(canvas) {
     const bw = Math.round(b * dpr), bh = Math.round(h * dpr);
     if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; }
     // Kasten um die Theke im Szenenbild, oben mit Luft für hohe Gläser
-    const x0 = proj(-.024, -.035)[0], x1 = proj(K.BREITE + .024, -.035)[0], y1 = proj(0, -.04, -.05)[1] + 6, y0 = proj(K.BREITE / 2, 1, .2)[1];
-    F = Math.min((platz.width + 12) / (x1 - x0), platz.height / (y1 - y0));
+    const B = bahn(), x0 = proj(B.xa, B.ya, G.BODEN)[0], x1 = proj(B.xb, B.ya, G.BODEN)[0], y1 = proj(0, B.ya - G.R * .5, G.BODEN)[1] + 4, y0 = proj(K.BREITE / 2, K.LAENGE, .2)[1];
+    F = Math.min((platz.width + 12) / (x1 - x0),   // die Burger dürfen vorn an den Ecken ein Stück über den Rand rollen
+      platz.height / (y1 - y0));
     ox = platz.left + platz.width / 2 - (x0 + x1) / 2 * F; oy = platz.top + platz.height / 2 - (y0 + y1) / 2 * F;
   }
   const sx = u => ox + u * F, sy = v => oy + v * F;
@@ -56,8 +61,8 @@ export function erzeuge(canvas) {
   // Bildschirm-x → Theken-x auf Höhe des bereiten Glases (dort ist die Umrechnung eine Gerade)
   function xVon(clientX) { const a = sx(proj(0, K.START_Y)[0]), e = sx(proj(K.BREITE, K.START_Y)[0]); return (clientX - a) / (e - a) * K.BREITE; }
 
-  function glas(s, x, y, skala, alpha) {
-    const p = proj(x, y), m = TIEFE_REF / p[2], px = sx(p[0]), py = sy(p[1]);
+  function glas(s, x, y, skala, alpha, hoehe = 0) {
+    const p = proj(x, y, hoehe), m = TIEFE_REF / p[2], px = sx(p[0]), py = sy(p[1]);
     if (alpha < 1) c.globalAlpha = alpha;
     if (kreise) {
       const rx = K.RADIUS[s] * PX_REF * m * F * skala;
@@ -79,13 +84,40 @@ export function erzeuge(canvas) {
   }
   const raus = t => 1 - (1 - t) ** 3;
 
+  // Ein Burger: steht (Bild 0) oder rollt (1–12 quer, 13–24 längs), je nach Weg auf der Bahn
+  function burger(bg, jetzt) {
+    const o = ort(bg.s, gaeste.B), x = o.x, y = o.y, tx = o.tx, ty = o.ty, M = SZENE.major, trinkt = bg.trinkt >= 0;
+    let nr = 0, hub = 0, sy1 = 1;
+    if (!trinkt && !ruhig) { const k = Math.floor(bg.weg / (2 * Math.PI * G.R) * M.n); nr = Math.abs(tx) >= Math.abs(ty) ? 1 + (((tx > 0 ? -k : k) % M.n) + M.n) % M.n : 1 + M.n + (((ty > 0 ? -k : k) % M.n) + M.n) % M.n; }
+    else if (trinkt && bg.schreck <= 0 && !ruhig) sy1 = 1 + .05 * Math.sin(jetzt / 70);
+    if (!trinkt && bg.satt > 0 && !ruhig) hub = Math.abs(Math.sin((1.2 - bg.satt) * 7)) * bg.satt * .02;
+    const p = proj(x, y, G.BODEN + hub), k = F * TIEFE_BODEN / p[2] * G.R / M.r, z = M.z;
+    c.drawImage(major, nr % 7 * z, Math.floor(nr / 7) * z, z, z, sx(p[0]) - M.ax * k, sy(p[1]) - M.ay * k * sy1, z * k, z * k * sy1);
+  }
+  function drink(d, i) {
+    let o = ort(d.s, gaeste.B), x = o.x, y = o.y, hoehe = G.BODEN, alpha = 1, skala = G.DRINK / K.RADIUS[d.stufe];
+    const bg = gaeste.burger.find(q => q.trinkt === i);
+    if (bg && bg.schreck <= 0) { const f = bg.fortschritt, t = Math.min(1, f * 4), q = ort(bg.s, gaeste.B); x += (q.x - x) * t * .55; y += (q.y - y) * t * .55 - .012 * t; hoehe += G.R * 1.1 * t; skala *= 1 - .45 * f; alpha = f > .75 ? (1 - f) / .25 : 1; }
+    glas(d.stufe, x, y, skala, alpha, hoehe);
+  }
+  // Gäste hinter der Theke (vor dem Thekenbild) oder daneben und davor (danach)
+  function gaesteZeichnen(hinter, jetzt) {
+    if (!majorDa || kreise) return;
+    const L = hinter ? hinten : vorn; L.length = 0;
+    gaeste.burger.forEach(bg => { const y = ort(bg.s, gaeste.B).y; if ((y > K.LAENGE) === hinter) L.push({ y, bg }); });
+    gaeste.drinks.forEach((d, i) => { if (!d.da) return; const y = ort(d.s, gaeste.B).y - .001; if ((y > K.LAENGE) === hinter) L.push({ y, d, i }); });
+    L.sort(nachTiefe); for (const e of L) e.bg ? burger(e.bg, jetzt) : drink(e.d, e.i);
+  }
+
   const ordnung = []; const nachTiefe = (a, b) => b.y - a.y;
   // z: Spielstand. o: { zieht, jetzt (ms), gefahr (0…1) }
   function zeichne(z, o) {
     const jetzt = o.jetzt;
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, b, h);
+    if (!ruhig) gaesteSchritt(gaeste, Math.min(.05, Math.max(0, (jetzt - gaesteZeit) / 1000)), z.schuesse); gaesteZeit = jetzt;
+    gaesteZeichnen(true, jetzt);
     if (kreise) {
-      const a = proj(0, 0), ax = sx(a[0]), ay = sy(a[1]), bb = proj(K.BREITE, 0), bx = sx(bb[0]), d = proj(K.BREITE, 1), dx = sx(d[0]), dy = sy(d[1]), e = proj(0, 1), ex = sx(e[0]);
+      const a = proj(0, 0), ax = sx(a[0]), ay = sy(a[1]), bb = proj(K.BREITE, 0), bx = sx(bb[0]), d = proj(K.BREITE, K.LAENGE), dx = sx(d[0]), dy = sy(d[1]), e = proj(0, K.LAENGE), ex = sx(e[0]);
       c.fillStyle = '#1b1e22'; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, ay); c.lineTo(dx, dy); c.lineTo(ex, dy); c.closePath(); c.fill();
     } else c.drawImage(theke, ox, oy, BX * F, HY * F);
 
@@ -100,7 +132,7 @@ export function erzeuge(canvas) {
 
     // Ziellinie bis zum ersten Glas in der Bahn
     if (!z.aus) {
-      const r = K.RADIUS[z.bereit]; let ende = 1 - r, treffer = null;
+      const r = K.RADIUS[z.bereit]; let ende = K.LAENGE - r, treffer = null;
       for (const g of z.glaeser) { const dx = Math.abs(g.x - z.zielx), rr = g.r + r; if (dx < rr && g.y > K.START_Y) { const y = g.y - Math.sqrt(rr * rr - dx * dx); if (y < ende) { ende = y; treffer = g; } } }
       const p0 = proj(z.zielx, K.START_Y + r), x0 = sx(p0[0]), y0 = sy(p0[1]), p1 = proj(z.zielx, Math.max(K.START_Y + r, ende)), x1 = sx(p1[0]), y1 = sy(p1[1]);
       c.globalAlpha = o.zieht ? .9 : .55; c.lineWidth = Math.max(2.5, 3.4 * F); c.setLineDash([1, 8]); c.lineCap = 'round';
@@ -128,6 +160,8 @@ export function erzeuge(canvas) {
     }
     if (!z.aus) { const p = 1 - z.ladezeit / K.LADEZEIT; glas(z.bereit, z.zielx, K.START_Y, ruhig ? 1 : .86 + .14 * raus(p), Math.min(1, p * 1.8)); }
 
+    gaesteZeichnen(false, jetzt);
+
     // Punkte und Kettenanzeige über den Gläsern
     for (const e of effekte) {
       if (e.art !== 'text') continue; const t = (jetzt - e.t0) / e.dauer; if (t >= 1 || t < 0) { if (t >= 1) e.art = ''; continue; }
@@ -153,7 +187,7 @@ export function erzeuge(canvas) {
   }
 
   return {
-    geladen, passe, zeichne, ereignis, punkt, xVon,
+    geladen, passe, zeichne, ereignis, punkt, xVon, gaeste,
     melde(text, jetzt, ms = 1900) { meldung = text; meldungBis = jetzt + ms; },
     leere() { for (const e of effekte) e.art = ''; meldungBis = 0; },
     set sparsam(x) { sparsam = x; }, get sparsam() { return sparsam; },
