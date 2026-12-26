@@ -9,6 +9,9 @@ export const rundeOk = r => !!r && r.v === 1 && [r.rng, r.t, r.nid, r.ladezeit, 
   r.punkte >= 0 && Number.isInteger(r.bereit) && r.bereit >= 1 && r.bereit <= 6 && Number.isInteger(r.naechstes) && r.naechstes >= 1 && r.naechstes <= 6 &&
   typeof r.aus === 'boolean' && Array.isArray(r.glaeser) && r.glaeser.length <= 400 && r.glaeser.every(glasOk);
 
+const bestellungOk = b => !!b && [b.rng, b.nr, b.warte].every(zahl) && b.nr >= 0 && Array.isArray(b.drinks) && b.drinks.length <= 2 &&
+  b.drinks.every(d => d && Number.isInteger(d.s) && d.s >= 1 && d.s <= 10 && typeof d.fertig === 'boolean') && (b.drinks.length > 0 || b.warte > 0);
+
 // Liest, was noch zu retten ist. Gibt immer einen vollständigen Stand zurück.
 export function lies(text) {
   const s = neuerStand(); let heil = true;
@@ -21,7 +24,7 @@ export function lies(text) {
   if (typeof z.ton === 'boolean') s.ton = z.ton;
   if (typeof z.hilfe === 'boolean') s.hilfe = z.hilfe;
   if (Array.isArray(z.ordenRunde)) s.ordenRunde = z.ordenRunde.filter(k => typeof k === 'string' && k.length < 20).slice(0, 20);
-  if (z.runde !== null && z.runde !== undefined) { if (rundeOk(z.runde)) s.runde = z.runde; else { heil = false; s.ordenRunde = []; } }
+  if (z.runde !== null && z.runde !== undefined) { if (rundeOk(z.runde)) { s.runde = z.runde; if (!bestellungOk(z.runde.bestellung)) delete z.runde.bestellung; if (!zahl(z.runde.serviert)) z.runde.serviert = 0; } else { heil = false; s.ordenRunde = []; } }
   return { stand: s, heil };
 }
 

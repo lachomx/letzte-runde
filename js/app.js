@@ -25,6 +25,7 @@ function merke() { stand.runde = z; letztesSichern = performance.now(); return s
 // ---------- Anzeige ----------
 let gezeigt = { punkte: -1, naechstes: 0, hoechste: 0, ziel: '', best: -1, orden: -1 };
 function zeigeStand(sofort) {
+  zeigeBestellung(sofort);
   if (z.punkte !== gezeigt.punkte) {
     const p = $('punkte'); p.textContent = zahl(z.punkte);
     if (!sofort && gezeigt.punkte >= 0) { p.classList.remove('neu'); void p.offsetWidth; p.classList.add('neu'); }
@@ -44,6 +45,35 @@ function zeigeStand(sofort) {
     $('seite-links').innerHTML = `<p><strong>${rang(stand.best)[1]}</strong>Rang</p><p><strong>${zahl(stand.best)}</strong>Bestwert</p><p><strong>${no} von ${ORDEN.length}</strong>Orden</p>`;
   }
 }
+// ---------- Bestellung ----------
+const haken = '<svg class="haken" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg>';
+let zettel = '-'; const fluege = new Set();
+function zeigeBestellung(sofort) {
+  const b = z.bestellung, e = $('bestellung'), schluessel = b?.drinks.length ? b.nr + ':' + b.drinks.map(d => d.s) : '';
+  if (schluessel !== zettel) {
+    zettel = schluessel; e.hidden = !schluessel; e.classList.remove('raus', 'rein');
+    if (schluessel) {
+      e.innerHTML = b.drinks.map(d => `<div class="drink${d.fertig ? ' fertig' : ''}"><img src="${bildVon(d.s)}" alt="">${haken}<div><strong>${STUFEN[d.s]}</strong><small>+${zahl(K.TRINKGELD[d.s])}</small></div></div>`).join('');
+      if (!sofort) { void e.offsetWidth; e.classList.add('rein'); }
+    }
+  }
+  if (b?.warte > 0 && b.warte < .3 && schluessel) e.classList.add('raus');
+}
+const hakeAb = i => { $('bestellung').children[i]?.classList.add('fertig'); };
+// Das fertige Glas fliegt von der Theke auf den Zettel
+function fliege(e) {
+  const nr = zettel, ziel = $('bestellung').children[e.platz]?.firstElementChild;
+  if (!ziel || zeichner.ruhig || !ziel.animate) return hakeAb(e.platz);
+  const p = zeichner.punkt(e.x, e.y), q = zeichner.punkt(e.x + K.RADIUS[e.s], e.y), r = ziel.getBoundingClientRect(), gross = Math.max(1, (q.x - p.x) * 2.7 / r.width);
+  const bild = new Image(); bild.src = ziel.src; bild.alt = ''; bild.className = 'flug'; bild.style.width = r.width + 'px'; bild.style.height = r.height + 'px'; bild.style.objectFit = 'contain';
+  const ort = (x, y, s) => `translate(${x - r.width * s / 2}px, ${y - r.height * s / 2}px) scale(${s})`, x1 = r.left + r.width / 2, y1 = r.top + r.height / 2, y0 = p.y - r.height * gross * .22;
+  document.body.append(bild); fluege.add(bild);
+  const a = bild.animate([{ transform: ort(p.x, y0, gross) }, { transform: ort((p.x * .55 + x1 * .45), Math.min(y0, y1) + Math.abs(y0 - y1) * .3, (gross + 1) / 2), offset: .55 }, { transform: ort(x1, y1, 1) }], { duration: 460, easing: 'cubic-bezier(.45, 0, .3, 1)' });
+  const da = () => { if (!fluege.delete(bild)) return; bild.remove(); if (nr === zettel) hakeAb(e.platz); };
+  a.onfinish = da; a.oncancel = da; setTimeout(da, 900);
+}
+function leereBestellung() { for (const b of fluege) b.remove(); fluege.clear(); zettel = '-'; }
+
 function baueLeisten() {
   $('stufenleiste').innerHTML = STUFEN.slice(1).map((n, i) => `<li data-stufe="${i + 1}"><img src="${bildVon(i + 1)}" alt="${n}" title="${n}"></li>`).join('');
   $('seite-rechts').innerHTML = `<ol class="liste">${STUFEN.slice(1).map((n, i) => `<li data-stufe="${i + 1}"><img src="${bildVon(i + 1)}" alt=""><span>${n}</span></li>`).join('')}</ol>`;
@@ -58,7 +88,7 @@ const knopf = (tat, text, haupt) => `<button type="button" class="knopf${haupt ?
 const ordenBild = (id, name, hat) => `<figure${hat ? '' : ' style="opacity:.3;filter:grayscale(1)"'}><img src="bilder/orden.webp" alt="" width="56" height="56">${name}</figure>`;
 const INHALT = {
   hilfe: () => `<h1 id="blatt-titel" tabindex="-1">Letzte Runde</h1>
-    <ol class="schritte"><li>Zieh das Glas nach links oder rechts und lass los: Es rutscht die Theke hinauf.</li><li>Zwei gleiche Gläser, die sich berühren, werden zum nächstgrößeren.</li><li>Bleibt ein Glas über der weißen Linie stehen, ist Schluss.</li></ol>
+    <ol class="schritte"><li>Zieh das Glas nach links oder rechts und lass los: Es rutscht die Theke hinauf.</li><li>Zwei gleiche Gläser, die sich berühren, werden zum nächstgrößeren.</li><li>Oben steht, was gerade bestellt ist. Ist das Getränk fertig, geht es sofort raus und bringt Trinkgeld.</li><li>Bleibt ein Glas über der weißen Linie stehen, ist Schluss.</li></ol>
     <div class="knoepfe">${knopf('weiter', z && z.schuesse ? 'Weiter' : 'Los', true)}</div>`,
   pause: () => `<h1 id="blatt-titel" tabindex="-1">Pause</h1><p>${zahl(z.punkte)} Punkte, Bestwert ${zahl(Math.max(stand.best, z.punkte))}</p>
     <div class="knoepfe">${knopf('weiter', 'Weiter', true)}${knopf('frage', 'Neue Runde')}
@@ -69,6 +99,7 @@ const INHALT = {
     const neuBest = neuerBest, o = stand.ordenRunde;
     return `<h1 id="blatt-titel" tabindex="-1">Feierabend</h1><p class="gross">${zahl(z.punkte)}</p>
     <p class="${neuBest ? 'signal' : ''}">${neuBest ? 'Neuer Bestwert' : 'Bestwert ' + zahl(stand.best)}, Rang ${rang(stand.best)[1]}</p>
+    ${z.serviert ? `<p>${zahl(z.serviert)} ${z.serviert === 1 ? 'bestelltes Getränk' : 'bestellte Getränke'} serviert</p>` : ''}
     ${o.length ? `<div class="orden-reihe">${o.map(id => ordenBild(id, ORDEN.find(x => x[0] === id)?.[1] ?? '', true)).join('')}</div>` : ''}
     <div class="knoepfe">${knopf('neu', 'Nochmal', true)}<div class="reihe">${knopf('stufen', 'Stufen')}${knopf('orden', 'Orden')}</div></div>`;
   },
@@ -100,7 +131,7 @@ $('schleier').addEventListener('click', () => { if (blatt === 'pause') tat('weit
 $('pause').addEventListener('click', () => { if (!blatt) { ton.wecke(); zeige(z.aus ? 'ende' : 'pause'); } });
 
 function starte() {
-  z = neueRunde(); stand.ordenRunde = []; stand.runden++; endeGezeigt = false; rest = 0; ev.length = 0; zeichner.leere();
+  z = neueRunde(); stand.ordenRunde = []; stand.runden++; endeGezeigt = false; rest = 0; ev.length = 0; zeichner.leere(); leereBestellung();
   gezeigt.punkte = -1; gezeigt.naechstes = 0; gezeigt.hoechste = 0; gezeigt.ziel = '\u0000';
   $('warnung').hidden = true; schliesse(); merke(); zeigeStand(true);
 }
@@ -154,6 +185,9 @@ function verarbeite(jetzt) {
     if (e.art === 'schuss') { ton.schuss(e.s); merke(); }
     else if (e.art === 'stoss') ton.stoss(e.s, e.kraft);
     else if (e.art === 'verschmelzen') { if (e.s < 10) ton.verschmelzen(e.s, e.kette); }
+    else if (e.art === 'bestellung') ton.bestellung();
+    else if (e.art === 'serviert') { ton.serviert(); merke(); }
+    else if (e.art === 'weg') { if (e.platz >= 0) fliege(e); }
     else if (e.art === 'zehn') { stand.zehner++; ton.zehn(); zeichner.melde('Bowle!  +' + zahl(K.PUNKTE[10]), jetzt, 1500); }
     else if (e.art === 'gefahr') { $('warnung').hidden = false; letzteWarnung = jetzt; ton.warnung(); }
     else if (e.art === 'gerettet') { $('warnung').hidden = true; ton.gerettet(); }
@@ -172,7 +206,7 @@ function beende() {
 function fehler(e) {
   const jetzt = performance.now(); fehlerZeiten.push(jetzt); while (fehlerZeiten[0] < jetzt - 10000) fehlerZeiten.shift();
   console.error('Fehler im Spiel, Stand wird wiederhergestellt:', e);
-  ev.length = 0; zeichner.leere();
+  ev.length = 0; zeichner.leere(); leereBestellung();
   try { const s = lade(); stand = { ...neuerStand(), ...s, best: Math.max(s.best, stand?.best ?? 0), orden: { ...s.orden, ...(stand?.orden ?? {}) } }; } catch { /* Stand im Speicher behalten */ }
   z = stand.runde ?? neueRunde(); stand.runde = z; gezeigt.punkte = -1; gezeigt.naechstes = 0; gezeigt.hoechste = 0;
   if (fehlerZeiten.length >= 3) { fehlerZeiten.length = 0; try { zeige('fehler'); } catch { pausiert = true; } }
