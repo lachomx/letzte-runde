@@ -82,7 +82,7 @@ function serviere(z, ev) {
     const g = z.glaeser.find(g => g.s === d.s && !g.flug && (!g.weg || (g.s === 10 && g.an === undefined))); if (!g) return;
     d.fertig = true; g.an = i; if (!g.weg) g.weg = z.t + K.SERVIEREN; g.vx = g.vy = 0;
     const punkte = K.TRINKGELD[d.s]; z.punkte += punkte; z.serviert = (z.serviert || 0) + 1;
-    ev?.push({ art: 'serviert', s: d.s, platz: i, x: g.x, y: g.y, punkte, t: z.t });
+    ev?.push({ art: 'serviert', s: d.s, platz: i, x: g.x, y: g.y, punkte, t: z.t, alle: b.drinks.every(x => x.fertig) });
   });
   if (b.drinks.every(d => d.fertig)) b.warte = K.BESTELLPAUSE;
 }

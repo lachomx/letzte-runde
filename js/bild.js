@@ -2,7 +2,7 @@
 // hier wird nur mit derselben Kamera wie in werkzeuge/szene.py in die schräge Ansicht umgerechnet.
 import { K } from './regeln.js';
 import { SZENE } from './szene.js';
-import { G, TRINKBLICK, bahn, ort, glasOrt, trinkbild, juble, neu as neueGaeste, schritt as gaesteSchritt } from './gaeste.js';
+import { G, NAMEN, bahn, ort, stelle, glasOrt, trinkbild, juble, neu as neueGaeste, schritt as gaesteSchritt } from './gaeste.js';
 
 const [BX, HY] = SZENE.bild;
 // Kamera wie in Blender: Blick entlang f, r nach rechts, o nach oben
@@ -33,7 +33,7 @@ export function erzeuge(canvas) {
   const c = canvas.getContext('2d', { alpha: true });
   let dpr = 1, b = 0, h = 0, F = 1, ox = 0, oy = 0, kreise = false, sparsam = false, ruhig = false, dunkel = false;
   const bilder = [], theke = new Image(), major = new Image(); let majorDa = false;
-  const gaeste = neueGaeste(); let gaesteZeit = 0; const vorn = [], hinten = [];
+  const gaeste = neueGaeste(); let gaesteZeit = 0, namen = [false, false, false], oben = 0, unten = 1e9; const vorn = [], hinten = [], schilder = [];
   const lade = (img, src) => new Promise(ok => { img.onload = () => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(() => ok(true)); img.onerror = () => ok(false); img.src = src; });
   const geladen = Promise.all([lade(theke, 'bilder/theke.webp'), ...Array.from({ length: 10 }, (_, i) => { const im = new Image(); bilder[i + 1] = im; return lade(im, `bilder/glas-${String(i + 1).padStart(2, '0')}.webp`); })])
     .then(r => { kreise = r.includes(false); return !kreise; });
@@ -54,7 +54,7 @@ export function erzeuge(canvas) {
     const B = bahn(), x0 = proj(B.xa - G.R * .85, B.ya, G.BODEN)[0], x1 = proj(B.xb + G.R * .85, B.ya, G.BODEN)[0], y1 = proj(0, B.ya - G.R * .9, G.BODEN)[1] + 4, y0 = proj(K.BREITE / 2, K.LAENGE, .2)[1];
     F = Math.min((platz.width + 26) / (x1 - x0),   // die Burger rollen bis fast an den Bildschirmrand
       platz.height / (y1 - y0));
-    ox = platz.left + platz.width / 2 - (x0 + x1) / 2 * F; oy = platz.top + platz.height / 2 - (y0 + y1) / 2 * F;
+    ox = platz.left + platz.width / 2 - (x0 + x1) / 2 * F; oy = platz.top + platz.height / 2 - (y0 + y1) / 2 * F; oben = platz.top; unten = platz.bottom;
   }
   const sx = u => ox + u * F, sy = v => oy + v * F;
   function punkt(x, y, hoehe = 0) { const p = proj(x, y, hoehe); return { x: sx(p[0]), y: sy(p[1]) }; }
@@ -85,12 +85,16 @@ export function erzeuge(canvas) {
   const raus = t => 1 - (1 - t) ** 3;
 
   // Ein Burger: das passende Bild vom Blatt, je nachdem ob er rollt, hüpft, trinkt oder jubelt. Reihenfolge der Bilder: werkzeuge/major/bilder.mjs
-  function zelle(nr, x, y, hoehe, alpha = 1, spiegel = false) {
-    const M = SZENE.major, p = proj(x, y, G.BODEN + hoehe), k = F * TIEFE_BODEN / p[2] * G.R / M.r / M.q, px = sx(p[0]), py = sy(p[1]), z = M.z;
+  // neig: Schräglage um den Fußpunkt. rand: so weit bleibt der Fußpunkt vom Bildschirmrand weg (Bruchteil des Radius).
+  const fuss = { x: 0, y: 0, r: 0 };
+  function zelle(nr, x, y, hoehe, alpha = 1, spiegel = false, neig = 0, rand = 0) {
+    const M = SZENE.major, p = proj(x, y, G.BODEN + hoehe), m = TIEFE_BODEN / p[2], k = F * m * G.R / M.r / M.q, r = G.R * PX_REF * m * F, py = sy(p[1]), z = M.z;
+    let px = sx(p[0]); if (rand && b > 2 * rand * r) px = Math.min(b - rand * r, Math.max(rand * r, px));
     if (alpha < 1) c.globalAlpha = alpha;
-    if (spiegel) { c.save(); c.translate(px, 0); c.scale(-1, 1); c.drawImage(major, nr % M.sp * z, Math.floor(nr / M.sp) * z, z, z, -M.ax * k, py - M.ay * k, z * k, z * k); c.restore(); }
+    if (spiegel || neig) { c.save(); c.translate(px, py); if (neig) c.rotate(neig); if (spiegel) c.scale(-1, 1); c.drawImage(major, nr % M.sp * z, Math.floor(nr / M.sp) * z, z, z, -M.ax * k, -M.ay * k, z * k, z * k); c.restore(); }
     else c.drawImage(major, nr % M.sp * z, Math.floor(nr / M.sp) * z, z, z, px - M.ax * k, py - M.ay * k, z * k, z * k);
     if (alpha < 1) c.globalAlpha = 1;
+    fuss.x = px; fuss.y = py; fuss.r = r; return fuss;
   }
   // weicher Schatten am Boden, nach rechts wie bei der Theke; im Sprung kleiner und blasser
   function bodenschatten(x, y, r, hoehe, staerke) {
@@ -98,32 +102,42 @@ export function erzeuge(canvas) {
     c.save(); c.translate(sx(p[0]), sy(p[1])); c.scale(1, FLACH * .8); const v = c.createRadialGradient(0, 0, rx * .3, 0, 0, rx);
     v.addColorStop(0, `rgba(10,12,16,${staerke * luft})`); v.addColorStop(1, 'rgba(10,12,16,0)'); c.fillStyle = v; c.beginPath(); c.arc(0, 0, rx, 0, 6.2832); c.fill(); c.restore();
   }
-  function burger(bg) {
-    const M = SZENE.major, o = ort(bg.s, gaeste.B), x = o.x, y = o.y, mod = (i, n) => ((i % n) + n) % n;
+  function burger(bg, jetzt) {
+    const M = SZENE.major, o = stelle(bg, gaeste.B), x = o.x, y = o.y, mod = (i, n) => ((i % n) + n) % n;
     let nr, spiegel = false;
     if (bg.art === 'trinkt' || bg.art === 'wartet') {
-      const seite = TRINKBLICK[bg.k], d = gaeste.drinks[bg.glas], fest = bg.art === 'wartet';
+      const seite = bg.seite, d = gaeste.drinks[bg.glas], fest = bg.art === 'wartet';
       if (fest) { nr = M.dreh + Math.round(Math.abs(bg.blick) / 15); spiegel = bg.blick > 0; }
       else { nr = M.trink + (seite ? 3 * M.nt : 0) + d.art * M.nt + trinkbild(bg.t); spiegel = seite > 0; }
-    } else if (bg.art === 'jubelt' && Math.abs(bg.blick) < 45) nr = M.jubel + mod(Math.round(Math.min(1, bg.t / G.JUBEL / .5) * M.nj), M.nj);
-    else if (bg.art !== 'rollt') { nr = M.dreh + Math.round(Math.min(90, Math.abs(bg.blick)) / 15); spiegel = bg.blick > 0; }
+    } else if (bg.art === 'jubelt' && !bg.dreht && Math.abs(bg.blick) < 45) nr = M.jubel + mod(Math.round(bg.arme * M.nj), M.nj);
+    else if (bg.art !== 'rollt' && bg.art !== 'umfaehrt') { nr = M.dreh + Math.round(Math.min(90, Math.abs(bg.blick)) / 15); spiegel = bg.blick > 0; }
     else {
-      const i = Math.round(bg.phi / 6.28319 * M.n);
+      const i = Math.round(bg.dir * bg.phi / 6.28319 * M.n);   // rückwärts rollt er andersherum
       nr = bg.k === 0 ? mod(i, M.n) : bg.k === 2 ? mod(-i, M.n) : M.n + mod(bg.k === 1 ? i : -i, M.n); spiegel = bg.k === 1;
     }
-    bodenschatten(x, y, G.R, bg.hoehe, .42); zelle(nr, x, y, bg.hoehe, 1, spiegel);
+    const hicks = bg.hick > 0 ? Math.sin(Math.PI * (1 - bg.hick / G.HICKS)) : 0, h = bg.hoehe + hicks * .016;
+    bodenschatten(x, y, G.R, h, .42); const f = zelle(nr, x, y, h, 1, spiegel, bg.neig, .85), gr = Math.min(17, Math.max(11, f.r * .62));
+    if (hicks > 0) schilder.push({ text: 'hicks', x: f.x + f.r * .9, y: f.y - f.r * 2.2 - hicks * 6, gr: gr * .85, alpha: Math.min(1, hicks * 1.6), farbe: '#fff' });
+    if (namen[bg.nr]) schilder.push({ text: NAMEN[bg.nr], x: f.x, y: f.y - f.r * 2.55 - gr * .5 - Math.sin(jetzt / 520 + bg.nr * 2) * 1.5, gr, alpha: 1, farbe: '#F1CF8C' });
+  }
+  // Ist an dieser Stelle neben der Theke Platz für einen Burger, ohne dass er aus dem Bild oder unter die Leisten rollt?
+  gaeste.raum = (x, y) => { const p = proj(x, y, G.BODEN), r = G.R * PX_REF * TIEFE_BODEN / p[2] * F, px = sx(p[0]), py = sy(p[1]); return px - r * .85 >= 0 && px + r * .85 <= b && py <= unten + 6 && py - 2.2 * r >= oben - 6; };
+  // Welcher Burger liegt unter dem Finger? -1: keiner
+  function gastBei(cx, cy) {
+    for (const bg of gaeste.burger) { const o = stelle(bg, gaeste.B), p = proj(o.x, o.y, G.BODEN + bg.hoehe), r = G.R * PX_REF * TIEFE_BODEN / p[2] * F; if (Math.hypot(cx - sx(p[0]), cy - (sy(p[1]) - r)) < Math.max(22, r * 1.25)) return bg.nr; }
+    return -1;
   }
   function drink(d) {   // solange ein Burger das Glas hält, steckt es in seinem Bild
     if (d.inHand) return; const o = glasOrt(d, gaeste.B), alpha = d.da ? Math.min(1, d.t / .4) : 1 - d.t / .4; if (alpha <= 0) return;
     bodenschatten(o.x, o.y, .019, 0, .3 * alpha); zelle(SZENE.major.glas + d.art + (d.leer ? 3 : 0), o.x, o.y, 0, alpha);
   }
   // Gäste hinter der Theke (vor dem Thekenbild) oder daneben und davor (danach)
-  function gaesteZeichnen(hinter) {
+  function gaesteZeichnen(hinter, jetzt) {
     if (!majorDa || kreise) return;
     const L = hinter ? hinten : vorn; L.length = 0;
-    for (const bg of gaeste.burger) { const y = ort(bg.s, gaeste.B).y; if ((y > K.LAENGE) === hinter) L.push({ y, bg }); }
+    for (const bg of gaeste.burger) { const y = stelle(bg, gaeste.B).y - bg.hoehe * .01; if ((ort(bg.s, gaeste.B).y > K.LAENGE) === hinter) L.push({ y, bg }); }
     for (const d of gaeste.drinks) { const y = glasOrt(d, gaeste.B).y; if ((y > K.LAENGE) === hinter) L.push({ y, d }); }
-    L.sort(nachTiefe); for (const e of L) e.bg ? burger(e.bg) : drink(e.d);
+    L.sort(nachTiefe); for (const e of L) e.bg ? burger(e.bg, jetzt) : drink(e.d);
   }
 
   const ordnung = []; const nachTiefe = (a, b) => b.y - a.y;
@@ -132,7 +146,7 @@ export function erzeuge(canvas) {
     const jetzt = o.jetzt;
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, b, h);
     if (!ruhig) gaesteSchritt(gaeste, Math.min(.05, Math.max(0, (jetzt - gaesteZeit) / 1000)), z.schuesse); gaesteZeit = jetzt;
-    gaesteZeichnen(true);
+    schilder.length = 0; gaesteZeichnen(true, jetzt);
     if (kreise) {
       const a = proj(0, 0), ax = sx(a[0]), ay = sy(a[1]), bb = proj(K.BREITE, 0), bx = sx(bb[0]), d = proj(K.BREITE, K.LAENGE), dx = sx(d[0]), dy = sy(d[1]), e = proj(0, K.LAENGE), ex = sx(e[0]);
       c.fillStyle = '#1b1e22'; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, ay); c.lineTo(dx, dy); c.lineTo(ex, dy); c.closePath(); c.fill();
@@ -178,7 +192,8 @@ export function erzeuge(canvas) {
     }
     if (!z.aus) { const p = 1 - z.ladezeit / K.LADEZEIT; glas(z.bereit, z.zielx, K.START_Y, ruhig ? 1 : .86 + .14 * raus(p), Math.min(1, p * 1.8)); }
 
-    gaesteZeichnen(false);
+    gaesteZeichnen(false, jetzt);
+    for (const s of schilder) { c.font = `600 ${s.gr}px -apple-system, system-ui, sans-serif`; const halb = c.measureText(s.text).width / 2 + 5; schrift(s.text, Math.min(b - halb, Math.max(halb, s.x)), s.y, s.gr, s.alpha, s.farbe); }
 
     // Punkte und Kettenanzeige über den Gläsern
     for (const e of effekte) {
@@ -196,7 +211,7 @@ export function erzeuge(canvas) {
 
   // Ereignisse aus regeln.js → Effekte
   function ereignis(e, jetzt) {
-    if (!ruhig && (e.art === 'serviert' || (e.art === 'verschmelzen' && (e.kette >= 3 || e.drei || e.s >= 7)))) juble(gaeste);
+    if (!ruhig && (e.art === 'serviert' || (e.art === 'verschmelzen' && (e.kette >= 3 || e.drei || e.s >= 7)))) juble(gaeste, e.art === 'serviert' && e.alle);
     if (e.art === 'serviert') effekt('ring', e.x, e.y, jetzt, ruhig ? 1 : 600, e.s);
     if (e.art === 'verschmelzen') {
       effekt('ring', e.x, e.y, jetzt, ruhig ? 1 : 380 + e.s * 25, e.s);
@@ -207,7 +222,8 @@ export function erzeuge(canvas) {
   }
 
   return {
-    geladen, passe, zeichne, ereignis, punkt, xVon, gaeste,
+    geladen, passe, zeichne, ereignis, punkt, xVon, gaeste, gastBei,
+    set namen(x) { namen = x; },
     melde(text, jetzt, ms = 1900) { meldung = text; meldungBis = jetzt + ms; },
     leere() { for (const e of effekte) e.art = ''; meldungBis = 0; },
     set sparsam(x) { sparsam = x; }, get sparsam() { return sparsam; },

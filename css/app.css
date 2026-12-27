@@ -88,6 +88,13 @@ img { display: block; }
 .knopf.haupt:active { background: var(--leise); }
 /* in langen Listen bleibt der Knopf unten stehen */
 .knoepfe.unten { position: sticky; bottom: calc(-1 * var(--unten) - 24px); margin: 16px -24px calc(-1 * var(--unten) - 24px); padding: 12px 24px calc(var(--unten) + 24px); background: var(--flaeche); border-top: 1px solid var(--linie); }
+.schalter { display: grid; margin-top: 16px; }
+.schalter button { display: flex; align-items: center; justify-content: space-between; min-height: 56px; padding: 8px 0; border-top: 1px solid var(--linie); font-weight: 600; text-align: left; }
+.schalter button:first-child { border-top: 0; }
+.schalter i { flex: none; width: 50px; height: 30px; border-radius: 15px; background: var(--linie); position: relative; transition: background-color .18s; }
+.schalter i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--flaeche); box-shadow: 0 1px 3px rgb(0 0 0 / .3); transition: transform .18s var(--raus); }
+.schalter [aria-checked="true"] i { background: var(--messing); }
+.schalter [aria-checked="true"] i::after { transform: translateX(20px); }
 .reihe { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .liste { list-style: none; padding: 0; margin-top: 16px; }
 .liste li { display: grid; grid-template-columns: 56px 1fr auto; align-items: center; gap: 14px; padding: 8px 0; border-top: 1px solid var(--linie); }
@@ -137,5 +144,5 @@ img { display: block; }
 }
 @media (prefers-reduced-motion: reduce) {
   #blatt, #schleier, #punkte.neu, .naechstes img.neu, #bestellung.rein { animation: none; }
-  .knopf, #stufenleiste li, #lade, #bestellung, .drink .haken { transition: none; }
+  .knopf, #stufenleiste li, #lade, #bestellung, .drink .haken, .schalter i, .schalter i::after { transition: none; }
 }

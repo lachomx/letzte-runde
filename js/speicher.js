@@ -1,7 +1,7 @@
 // Speichern auf dem Gerät. Ein beschädigter Stand kostet höchstens die laufende Runde, nie Bestwert oder Orden.
 export const SCHLUESSEL = 'letzterunde.v1';
 
-export const neuerStand = () => ({ v: 1, best: 0, orden: {}, zehner: 0, runden: 0, ton: true, hilfe: false, runde: null, ordenRunde: [] });
+export const neuerStand = () => ({ v: 1, best: 0, orden: {}, zehner: 0, runden: 0, ton: true, hilfe: false, runde: null, ordenRunde: [], namen: [false, false, false] });
 
 const zahl = x => Number.isFinite(x);
 const glasOk = g => g && Number.isInteger(g.s) && g.s >= 1 && g.s <= 10 && [g.x, g.y, g.vx, g.vy, g.r, g.rz, g.reif, g.kzeit, g.weg, g.kette, g.id].every(zahl) && g.r > 0 && g.rz > 0;
@@ -23,6 +23,7 @@ export function lies(text) {
   if (zahl(z.runden) && z.runden >= 0) s.runden = z.runden;
   if (typeof z.ton === 'boolean') s.ton = z.ton;
   if (typeof z.hilfe === 'boolean') s.hilfe = z.hilfe;
+  if (Array.isArray(z.namen)) s.namen = [0, 1, 2].map(i => z.namen[i] === true);
   if (Array.isArray(z.ordenRunde)) s.ordenRunde = z.ordenRunde.filter(k => typeof k === 'string' && k.length < 20).slice(0, 20);
   if (z.runde !== null && z.runde !== undefined) { if (rundeOk(z.runde)) { s.runde = z.runde; if (!bestellungOk(z.runde.bestellung)) delete z.runde.bestellung; if (!zahl(z.runde.serviert)) z.runde.serviert = 0; } else { heil = false; s.ordenRunde = []; } }
   return { stand: s, heil };

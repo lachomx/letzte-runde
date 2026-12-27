@@ -4,6 +4,7 @@ import { lade, sichere, neuerStand } from './speicher.js';
 import { STUFEN, ORDEN, RAENGE, rang, pruefeOrden, zielzeile } from './fortschritt.js';
 import { erzeuge } from './bild.js';
 import * as ton from './ton.js';
+import { NAMEN } from './gaeste.js';
 
 const $ = id => document.getElementById(id);
 const zahl = n => Math.round(n).toLocaleString('de-DE');
@@ -13,11 +14,11 @@ const feld = $('feld'), zeichner = erzeuge(feld);
 let stand = lade(), z = stand.runde ?? null;
 let pausiert = true, blatt = null, zurueck = null, zieht = false, zeiger = null, wunsch = false;
 let neuerBest = false, rest = 0, letzte = 0, letztesSichern = 0, warRuhig = true, letzteWarnung = 0, endeGezeigt = false;
-const ev = [], tasten = new Set(), fehlerZeiten = [];
+const ev = [], tasten = new Set(), fehlerZeiten = []; let tipp = { nr: -1, x: 0, y: 0, t: 0 }, sperre = 0;   // sperre: der Klick, der dem Tippen auf einen Gast folgt, soll nicht gleich einen Schalter im neuen Blatt treffen
 const bilder = new Float32Array(600), arbeit = new Float32Array(600); let bildNr = 0, echtZuletzt = 0, mittel = 16.7, langsamSeit = 0, schnellSeit = 0;
 const ruhigMQ = matchMedia('(prefers-reduced-motion: reduce)');
 zeichner.ruhig = ruhigMQ.matches; ruhigMQ.addEventListener?.('change', e => { zeichner.ruhig = e.matches; });
-ton.schalte(stand.ton);
+ton.schalte(stand.ton); zeichner.namen = stand.namen;
 
 // ---------- Speichern ----------
 function merke() { stand.runde = z; letztesSichern = performance.now(); return sichere(stand); }
@@ -108,6 +109,9 @@ const INHALT = {
   orden: () => { const nr = RAENGE.find(r => r[0] > stand.best); return `<h1 id="blatt-titel" tabindex="-1">Orden</h1><p>Dein Rang: ${rang(stand.best)[1]}.${nr ? ` ${nr[1]} wirst du ab ${zahl(nr[0])} Punkten.` : ''}</p><p>${stand.zehner} ${stand.zehner === 1 ? 'Bowle' : 'Bowlen'} bisher gemixt.</p>
     <ol class="liste">${ORDEN.map(([id, n, was]) => `<li class="${stand.orden[id] ? '' : 'zu'}"><img src="bilder/orden.webp" alt="${stand.orden[id] ? 'erreicht' : 'offen'}"><span><strong>${n}</strong><small>${was}</small></span></li>`).join('')}</ol>
     <div class="knoepfe unten">${knopf('zurueck', 'Zurück', true)}</div>`; },
+  gaeste: () => `<h1 id="blatt-titel" tabindex="-1">Die Gäste</h1><p>Wer soll sein Namensschild tragen?</p>
+    <div class="schalter">${NAMEN.map((n, i) => `<button type="button" role="switch" aria-checked="${!!stand.namen[i]}" data-tat="name${i}"><span>${n}</span><i></i></button>`).join('')}</div>
+    <div class="knoepfe">${knopf('weiter', 'Fertig', true)}</div>`,
   fehler: () => `<h1 id="blatt-titel" tabindex="-1">Kurz gestolpert</h1><p>Der letzte gespeicherte Stand ist wieder da.</p><div class="knoepfe">${knopf('weiter', 'Weiter', true)}${knopf('neu', 'Neue Runde')}</div>`,
 };
 function zeige(art) {
@@ -123,11 +127,12 @@ function tat(t) {
   if (t === 'weiter') { if (blatt === 'hilfe') { stand.hilfe = true; merke(); if (zurueck) return zeige(zurueck); } schliesse(); }
   else if (t === 'zurueck') zeige(zurueck ?? (z.aus ? 'ende' : 'pause'));
   else if (t === 'neu') starte();
+  else if (t.startsWith('name')) { const i = +t.slice(4); stand.namen[i] = !stand.namen[i]; zeichner.namen = stand.namen; document.querySelector(`[data-tat="${t}"]`)?.setAttribute('aria-checked', stand.namen[i]); merke(); }
   else if (t === 'ton') { stand.ton = !stand.ton; ton.schalte(stand.ton); if (stand.ton) ton.wecke(); zeige('pause'); }
   else if (INHALT[t]) zeige(t);
 }
-$('blatt').addEventListener('click', e => { const k = e.target.closest('[data-tat]'); if (k) tat(k.dataset.tat); });
-$('schleier').addEventListener('click', () => { if (blatt === 'pause') tat('weiter'); else if (['stufen', 'orden', 'frage'].includes(blatt)) tat('zurueck'); });
+$('blatt').addEventListener('click', e => { const k = e.target.closest('[data-tat]'); if (k && performance.now() > sperre) tat(k.dataset.tat); });
+$('schleier').addEventListener('click', () => { if (performance.now() < sperre) return; if (blatt === 'pause' || blatt === 'gaeste') tat('weiter'); else if (['stufen', 'orden', 'frage'].includes(blatt)) tat('zurueck'); });
 $('pause').addEventListener('click', () => { if (!blatt) { ton.wecke(); zeige(z.aus ? 'ende' : 'pause'); } });
 
 function starte() {
@@ -145,6 +150,7 @@ function schuss() {
 feld.addEventListener('pointerdown', e => {
   ton.wecke();
   if (pausiert || z.aus || zeiger !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  tipp = { nr: zeichner.gastBei(e.clientX, e.clientY), x: e.clientX, y: e.clientY, t: e.timeStamp };
   zeiger = e.pointerId; zieht = true; feld.classList.add('zieht'); try { feld.setPointerCapture(e.pointerId); } catch { /* egal */ }
   ziele(z, zeichner.xVon(e.clientX)); e.preventDefault();
 });
@@ -152,6 +158,8 @@ feld.addEventListener('pointermove', e => { if (e.pointerId === zeiger && !pausi
 function lass(e, mitSchuss) {
   if (e.pointerId !== zeiger) return;
   zeiger = null; zieht = false; feld.classList.remove('zieht');
+  // kurz auf einen Gast getippt (nicht gezogen): das Blatt mit den Namensschildern, kein Schuss
+  if (mitSchuss && !pausiert && tipp.nr >= 0 && e.timeStamp - tipp.t < 400 && Math.hypot(e.clientX - tipp.x, e.clientY - tipp.y) < 10) { sperre = performance.now() + 350; return zeige('gaeste'); }
   if (mitSchuss && !pausiert) { ziele(z, zeichner.xVon(e.clientX)); schuss(); }
 }
 feld.addEventListener('pointerup', e => lass(e, true));
@@ -163,7 +171,7 @@ document.addEventListener('dblclick', e => e.preventDefault());
 
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (blatt) { if (e.key === 'Escape' || ((e.key === 'p' || e.key === 'P') && blatt === 'pause')) { e.preventDefault(); if (blatt === 'pause') tat('weiter'); else if (blatt !== 'ende' && blatt !== 'hilfe' && blatt !== 'fehler') tat('zurueck'); } return; }
+  if (blatt) { if (e.key === 'Escape' || ((e.key === 'p' || e.key === 'P') && blatt === 'pause')) { e.preventDefault(); if (blatt === 'pause' || blatt === 'gaeste') tat('weiter'); else if (blatt !== 'ende' && blatt !== 'hilfe' && blatt !== 'fehler') tat('zurueck'); } return; }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { tasten.add(e.key); e.preventDefault(); }
   else if (e.key === ' ' || e.key === 'ArrowUp') { e.preventDefault(); if (!e.repeat) { ton.wecke(); schuss(); } }
   else if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { e.preventDefault(); ton.wecke(); zeige('pause'); }
@@ -208,6 +216,7 @@ function fehler(e) {
   console.error('Fehler im Spiel, Stand wird wiederhergestellt:', e);
   ev.length = 0; zeichner.leere(); leereBestellung();
   try { const s = lade(); stand = { ...neuerStand(), ...s, best: Math.max(s.best, stand?.best ?? 0), orden: { ...s.orden, ...(stand?.orden ?? {}) } }; } catch { /* Stand im Speicher behalten */ }
+  zeichner.namen = stand.namen;
   z = stand.runde ?? neueRunde(); stand.runde = z; gezeigt.punkte = -1; gezeigt.naechstes = 0; gezeigt.hoechste = 0;
   if (fehlerZeiten.length >= 3) { fehlerZeiten.length = 0; try { zeige('fehler'); } catch { pausiert = true; } }
 }
