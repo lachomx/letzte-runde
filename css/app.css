@@ -32,8 +32,11 @@ img { display: block; }
 
 .stand { min-width: 0; flex: 1; }
 /* Bestellung: ein Zettel mit ein oder zwei Getränken; ein fertiges fliegt von der Theke hierher */
-#bestellung { flex: 0 0 auto; min-height: 64px; max-width: 100%; margin: 0 auto; display: flex; gap: 6px 18px; padding: 6px 16px 6px 10px; border-radius: 16px; background: var(--flaeche); border: 1px solid var(--linie); transition: opacity .16s, transform .22s var(--raus); }
+#bestellung { position: relative; flex: 0 0 auto; min-height: 64px; max-width: 100%; margin: 0 auto; display: flex; gap: 6px 18px; padding: 3px 16px 9px 10px; border-radius: 16px; background: var(--flaeche); border: 1px solid var(--linie); transition: opacity .16s, transform .22s var(--raus); }
 #kopf::after { content: ""; order: 1; flex: 0 0 100%; margin-top: -10px; } #bestellung { order: 2; }
+.geduld { position: absolute; left: 14px; right: 14px; bottom: 4px; height: 3px; border-radius: 2px; background: var(--linie); overflow: hidden; }
+.geduld b { display: block; height: 100%; background: var(--messing); transform-origin: left; }
+#bestellung.knapp .geduld b { background: var(--gefahr); }
 #bestellung[hidden] { display: flex; visibility: hidden; }
 #bestellung.rein { animation: zettel .32s var(--raus); }
 #bestellung.raus { opacity: 0; transform: translateY(-8px); }

@@ -53,6 +53,8 @@ export const zehn = () => versuch(() => { [0, 4, 7, 12, 16, 19, 24].forEach((n, 
 export const bestellung = () => versuch(() => { ton(880, .09, .03, 0, 'triangle'); ton(1175, .14, .03, .08, 'triangle'); });
 export const serviert = () => versuch(() => { ton(2093, .7, .045); ton(4186 * 1.01, .35, .014); ton(2093, .8, .04, .13); });
 // Warnung an der Linie: zwei tiefe Schläge
+// Gast geht ohne Getränk: zwei fallende Töne
+export const geplatzt = () => versuch(() => { ton(392, .16, .05, 0, 'triangle'); ton(277, .3, .05, .15, 'triangle'); });
 export const warnung = () => versuch(() => { ton(170, .12, .09, 0, 'square'); ton(170, .12, .09, .16, 'square'); });
 export const gerettet = () => versuch(() => { ton(523, .14, .05, 0, 'triangle'); ton(784, .22, .05, .09, 'triangle'); });
 export const ende = () => versuch(() => { ton(392, .3, .07, 0, 'triangle'); ton(311, .3, .07, .2, 'triangle'); ton(196, .7, .08, .4, 'triangle'); });

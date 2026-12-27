@@ -17,7 +17,7 @@ export const K = {
   FEIER: 0.9,           // so lange bleibt Stufe 10 stehen (22)
   FRIST: 3,             // Warnzeit an der Linie
   // Radius je Stufe (19). Index 0 ist unbenutzt.
-  RADIUS: [0, 0.049, 0.059, 0.07, 0.082, 0.098, 0.118, 0.137, 0.165, 0.191, 0.215],
+  RADIUS: [0, 0.049, 0.059, 0.07, 0.082, 0.098, 0.142, 0.164, 0.198, 0.229, 0.258],
   // Nachschub: Gewicht je Stufe, nur 1–6, kleine oft (14, 15). Stufen 7–10 entstehen nur durch Verschmelzen.
   GEWICHT: [0, 30, 25, 19, 13, 8, 5],
   // Nachschub wächst mit den Punkten: ab so vielen Punkten kommt die Stufe dazu
@@ -32,8 +32,8 @@ export const K = {
   MAX_WEG: 3,         // ein Stoß schiebt höchstens so viele eigene Breiten
   FEST: 0.12,           // langsamer als das nach einem Stoß: das geschossene Glas steckt fest und rutscht nicht weiter
   RUHE_V: 0.02,
-  BERUEHR: 0.006,       // so nah gilt als Berührung: was nebeneinander aussieht, verschmilzt auch
-  SOG: 0.04,            // gleiche Gläser, die so nah stehen, ziehen sich an und rutschen zusammen
+  BERUEHR: 0.003,       // so nah gilt als Berührung: was nebeneinander aussieht, verschmilzt auch
+  SOG: 0.02,            // gleiche Gläser, die so nah stehen, ziehen sich an und rutschen zusammen
   ZUG: 4,               // Stärke dieses Zugs
   ZUGZEIT: 0.5,         // so lange zieht es höchstens; kommt etwas dazwischen, geben die Gläser Ruhe bis zum nächsten Stoß
   DREIER: 2,            // drei auf einmal: gleiches Ergebnis, so viel mal die Punkte
@@ -43,7 +43,10 @@ export const K = {
   TRINKGELD: [0, 0, 0, 0, 0, 100, 200, 400, 900, 2000, 3000],
   SERVIEREN: 0.4,       // so lange steht ein bestelltes Getränk noch auf der Theke, dann geht es zum Gast
   BESTELLPAUSE: 2.2,    // danach kommt die nächste Bestellung
-  MITNAHME: 0.9,        // so viel vom Schwung der beiden nimmt das neue Glas mit und rutscht damit weiter
+  // Geduld des Gastes in Sekunden je bestellter Stufe; bei zwei Getränken zählt das größere mal GEDULD_DOPPELT
+  GEDULD: [0, 0, 0, 0, 0, 32, 40, 50, 70, 100, 150], GEDULD_DOPPELT: 1.25,
+  STRAFE: 0.035, STRAFE_MAX: 5,   // geht ein Gast, rückt die weiße Linie so weit vor (höchstens so oft); jede fertige Bestellung holt einen Schritt zurück
+  MITNAHME: 0.6,        // so viel vom Schwung der beiden nimmt das neue Glas mit und rutscht damit weiter
 };
 
 export const punkteFuer = (stufe, kette) => stufe >= 10 ? K.PUNKTE[10]
@@ -61,6 +64,10 @@ function zieh(z) {
   return 1;
 }
 
+// Die weiße Linie: rückt mit jedem Gast vor, der ohne Getränk geht
+export const linie = z => K.LINIE + K.STRAFE * (z.vor || 0);
+const geduldFuer = drinks => Math.max(1, ...drinks.map(d => K.GEDULD[d.s])) * (drinks.length > 1 ? K.GEDULD_DOPPELT : 1);
+
 // Eigene Zufallsfolge, damit Bestellungen den Nachschub nicht verändern. warte > 0: gleich kommt die nächste.
 const neueBestellung = seed => ({ rng: (seed ^ 0x5bd1e995) >>> 0, nr: 0, drinks: [], warte: 1 });
 function bestelle(z) {
@@ -71,7 +78,7 @@ function bestelle(z) {
     const frei = alle.filter(s => !z.glaeser.some(g => g.s === s && !g.weg)), l = frei.length ? frei : alle; return l.length ? l[Math.floor(zufall(b) * l.length)] : 0; };
   const erstes = waehle(von, Math.max(bis, nachschub + 1)), stufen = [erstes];
   if (b.nr >= K.DOPPELT_AB && zufall(b) < K.DOPPELT) { const zweites = waehle(Math.max(5, erstes - 2), erstes - 1); if (zweites) stufen.unshift(zweites); }
-  b.drinks = stufen.map(s => ({ s, fertig: false })); b.nr++;
+  b.drinks = stufen.map(s => ({ s, fertig: false })); b.nr++; b.geduld = b.voll = geduldFuer(b.drinks);
 }
 // Bestellte Getränke gehen sofort an den Gast: Trinkgeld, das Glas verlässt gleich die Theke
 function serviere(z, ev) {
@@ -84,7 +91,12 @@ function serviere(z, ev) {
     const punkte = K.TRINKGELD[d.s]; z.punkte += punkte; z.serviert = (z.serviert || 0) + 1;
     ev?.push({ art: 'serviert', s: d.s, platz: i, x: g.x, y: g.y, punkte, t: z.t, alle: b.drinks.every(x => x.fertig) });
   });
-  if (b.drinks.every(d => d.fertig)) b.warte = K.BESTELLPAUSE;
+  if (!b.drinks.length) { b.warte = K.BESTELLPAUSE; return; }
+  if (b.drinks.every(d => d.fertig)) { b.warte = K.BESTELLPAUSE; if (z.vor > 0) { z.vor--; ev?.push({ art: 'linie', vor: z.vor, t: z.t }); } return; }
+  // der Gast wartet nicht ewig: läuft die Geduld ab, geht er, und die Linie rückt vor
+  if (!(b.voll > 0)) b.geduld = b.voll = geduldFuer(b.drinks);   // Runde aus einer älteren Fassung
+  b.geduld -= K.DT;
+  if (b.geduld <= 0) { z.vor = Math.min(K.STRAFE_MAX, (z.vor || 0) + 1); z.geplatzt = (z.geplatzt || 0) + 1; b.drinks = []; b.warte = K.BESTELLPAUSE; ev?.push({ art: 'geplatzt', vor: z.vor, t: z.t }); }
 }
 
 export function neueRunde(seed = (Math.random() * 2 ** 32) >>> 0) {
@@ -117,7 +129,7 @@ export function schiesse(z, ev) {
 export const ruht = z => z.aus || !(z.druck > 3e-4) && z.glaeser.every(g => g.vx === 0 && g.vy === 0 && g.r === g.rz && !g.weg && z.t >= g.reif);
 
 // Gläser, die für die Verlustregel zählen: über der Linie und nicht mehr im freien Flug.
-export const zaehlende = z => z.glaeser.filter(g => !g.flug && !g.weg && g.y - g.r < K.LINIE - 1e-9);
+export const zaehlende = z => z.glaeser.filter(g => !g.flug && !g.weg && g.y - g.r < linie(z) - 1e-9);
 
 const masse = g => g.r ** K.MASSE * (g.flug ? K.SCHUB : 1);
 function waende(g) {
@@ -206,7 +218,7 @@ export function schritt(z, ev) {
   for (let i = G.length - 1; i >= 0; i--) if (G[i].weg && z.t >= G[i].weg) { ev?.push({ art: 'weg', s: G[i].s, x: G[i].x, y: G[i].y, platz: G[i].an ?? -1, t: z.t }); G.splice(i, 1); }
 
   // Linie
-  let drueber = false; for (const g of G) if (!g.flug && !g.weg && g.y - g.r < K.LINIE - 1e-9) { drueber = true; break; }
+  const grenze = linie(z); let drueber = false; for (const g of G) if (!g.flug && !g.weg && g.y - g.r < grenze - 1e-9) { drueber = true; break; }
   if (drueber) {
     if (z.gefahr === 0) ev?.push({ art: 'gefahr', t: z.t });
     z.gefahr += dt;

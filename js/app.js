@@ -48,17 +48,19 @@ function zeigeStand(sofort) {
 }
 // ---------- Bestellung ----------
 const haken = '<svg class="haken" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg>';
-let zettel = '-'; const fluege = new Set();
+let zettel = '-', geduldZuletzt = 1; const fluege = new Set();
 function zeigeBestellung(sofort) {
   const b = z.bestellung, e = $('bestellung'), schluessel = b?.drinks.length ? b.nr + ':' + b.drinks.map(d => d.s) : '';
   if (schluessel !== zettel) {
     zettel = schluessel; e.hidden = !schluessel; e.classList.remove('raus', 'rein');
     if (schluessel) {
-      e.innerHTML = b.drinks.map(d => `<div class="drink${d.fertig ? ' fertig' : ''}"><img src="${bildVon(d.s)}" alt="">${haken}<div><strong>${STUFEN[d.s]}</strong><small>+${zahl(K.TRINKGELD[d.s])}</small></div></div>`).join('');
+      e.innerHTML = b.drinks.map(d => `<div class="drink${d.fertig ? ' fertig' : ''}"><img src="${bildVon(d.s)}" alt="">${haken}<div><strong>${STUFEN[d.s]}</strong><small>+${zahl(K.TRINKGELD[d.s])}</small></div></div>`).join('') + '<i class="geduld"><b></b></i>';
       if (!sofort) { void e.offsetWidth; e.classList.add('rein'); }
     }
   }
   if (b?.warte > 0 && b.warte < .3 && schluessel) e.classList.add('raus');
+  // Geduld des Gastes: der Balken läuft ab, im letzten Viertel in der Warnfarbe
+  if (schluessel && b.voll > 0) { const teil = b.drinks.every(d => d.fertig) ? geduldZuletzt : Math.max(0, b.geduld / b.voll); geduldZuletzt = teil; e.lastElementChild.firstElementChild.style.transform = `scaleX(${teil.toFixed(3)})`; e.classList.toggle('knapp', teil < .25); }
 }
 const hakeAb = i => { $('bestellung').children[i]?.classList.add('fertig'); };
 // Das fertige Glas fliegt von der Theke auf den Zettel
@@ -89,7 +91,7 @@ const knopf = (tat, text, haupt) => `<button type="button" class="knopf${haupt ?
 const ordenBild = (id, name, hat) => `<figure${hat ? '' : ' style="opacity:.3;filter:grayscale(1)"'}><img src="bilder/orden.webp" alt="" width="56" height="56">${name}</figure>`;
 const INHALT = {
   hilfe: () => `<h1 id="blatt-titel" tabindex="-1">Letzte Runde</h1>
-    <ol class="schritte"><li>Zieh das Glas nach links oder rechts und lass los: Es rutscht die Theke hinauf.</li><li>Zwei gleiche Gläser, die sich berühren, werden zum nächstgrößeren.</li><li>Oben steht, was gerade bestellt ist. Ist das Getränk fertig, geht es sofort raus und bringt Trinkgeld.</li><li>Bleibt ein Glas über der weißen Linie stehen, ist Schluss.</li></ol>
+    <ol class="schritte"><li>Zieh das Glas nach links oder rechts und lass los: Es rutscht die Theke hinauf.</li><li>Zwei gleiche Gläser, die sich berühren, werden zum nächstgrößeren.</li><li>Oben steht, was gerade bestellt ist. Ist das Getränk fertig, geht es sofort raus und bringt Trinkgeld.</li><li>Der Balken darunter ist die Geduld des Gastes. Läuft er ab, geht der Gast und die weiße Linie rückt vor. Jede fertige Bestellung holt sie ein Stück zurück.</li><li>Bleibt ein Glas über der weißen Linie stehen, ist Schluss.</li></ol>
     <div class="knoepfe">${knopf('weiter', z && z.schuesse ? 'Weiter' : 'Los', true)}</div>`,
   pause: () => `<h1 id="blatt-titel" tabindex="-1">Pause</h1><p>${zahl(z.punkte)} Punkte, Bestwert ${zahl(Math.max(stand.best, z.punkte))}</p>
     <div class="knoepfe">${knopf('weiter', 'Weiter', true)}${knopf('frage', 'Neue Runde')}
@@ -195,6 +197,7 @@ function verarbeite(jetzt) {
     else if (e.art === 'verschmelzen') { if (e.s < 10) ton.verschmelzen(e.s, e.kette); }
     else if (e.art === 'bestellung') ton.bestellung();
     else if (e.art === 'serviert') { ton.serviert(); merke(); }
+    else if (e.art === 'geplatzt') { ton.geplatzt(); zeichner.melde('Gast ist gegangen', jetzt, 1600); merke(); }
     else if (e.art === 'weg') { if (e.platz >= 0) fliege(e); }
     else if (e.art === 'zehn') { stand.zehner++; ton.zehn(); zeichner.melde('Bowle!  +' + zahl(K.PUNKTE[10]), jetzt, 1500); }
     else if (e.art === 'gefahr') { $('warnung').hidden = false; letzteWarnung = jetzt; ton.warnung(); }

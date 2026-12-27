@@ -1,6 +1,6 @@
 // Zeichnet Theke, Gläser und Effekte auf die Leinwand. Gerechnet wird flach (regeln.js),
 // hier wird nur mit derselben Kamera wie in werkzeuge/szene.py in die schräge Ansicht umgerechnet.
-import { K } from './regeln.js';
+import { K, linie } from './regeln.js';
 import { SZENE } from './szene.js';
 import { G, NAMEN, bahn, ort, stelle, glasOrt, trinkbild, juble, neu as neueGaeste, schritt as gaesteSchritt } from './gaeste.js';
 
@@ -36,7 +36,12 @@ export function erzeuge(canvas) {
   const gaeste = neueGaeste(); let gaesteZeit = 0, namen = [false, false, false], oben = 0, unten = 1e9; const vorn = [], hinten = [], schilder = [];
   const lade = (img, src) => new Promise(ok => { img.onload = () => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(() => ok(true)); img.onerror = () => ok(false); img.src = src; });
   const geladen = Promise.all([lade(theke, 'bilder/theke.webp'), ...Array.from({ length: 10 }, (_, i) => { const im = new Image(); bilder[i + 1] = im; return lade(im, `bilder/glas-${String(i + 1).padStart(2, '0')}.webp`); })])
-    .then(r => { kreise = r.includes(false); return !kreise; });
+    .then(r => {
+      kreise = r.includes(false);
+      // jedes Glasbild einmal zeichnen, damit das erste große Glas im Spiel keinen Ruckler macht
+      if (!kreise) try { const w = document.createElement('canvas'); w.width = w.height = 512; const wc = w.getContext('2d'); for (let s = 1; s <= 10; s++) { wc.drawImage(bilder[s], 0, 0); wc.drawImage(bilder[s], 0, 0, 256, 256); } wc.getImageData(0, 0, 1, 1); } catch { /* nur Vorwärmen */ }
+      return !kreise;
+    });
   lade(major, 'bilder/major.webp').then(ok => { majorDa = ok; });
 
   const effekte = Array.from({ length: MAX_EFFEKTE }, () => ({ art: '', x: 0, y: 0, t0: 0, dauer: 0, s: 1, text: '', wert: 0 }));
@@ -140,6 +145,7 @@ export function erzeuge(canvas) {
     L.sort(nachTiefe); for (const e of L) e.bg ? burger(e.bg, jetzt) : drink(e.d);
   }
 
+  let linieY = K.LINIE, linieZeit = 0;
   const ordnung = []; const nachTiefe = (a, b) => b.y - a.y;
   // z: Spielstand. o: { zieht, jetzt (ms), gefahr (0…1) }
   function zeichne(z, o) {
@@ -153,7 +159,9 @@ export function erzeuge(canvas) {
     } else c.drawImage(theke, ox, oy, BX * F, HY * F);
 
     // weiße Linie; bei Gefahr dicker, gestrichelt und in Bewegung (nicht nur an der Farbe erkennbar)
-    const l0 = proj(0, K.LINIE), lx0 = sx(l0[0]), ly = sy(l0[1]), lx1 = sx(proj(K.BREITE, K.LINIE)[0]), dick = Math.max(2, 3.2 * F);
+    // die Linie gleitet an ihren neuen Platz, wenn ein Gast gegangen ist oder eine Bestellung sie zurückholt
+    const soll = linie(z); linieY = ruhig || Math.abs(soll - linieY) > .3 ? soll : linieY + (soll - linieY) * Math.min(1, (jetzt - linieZeit) / 180); linieZeit = jetzt;
+    const l0 = proj(0, linieY), lx0 = sx(l0[0]), ly = sy(l0[1]), lx1 = sx(proj(K.BREITE, linieY)[0]), dick = Math.max(2, 3.2 * F);
     c.lineCap = 'butt'; c.strokeStyle = '#fff';
     if (o.gefahr > 0) {
       const puls = ruhig ? 1 : .65 + .35 * Math.sin(jetzt / 90);
@@ -180,7 +188,7 @@ export function erzeuge(canvas) {
     }
 
     // bei Gefahr: Ring um jedes Glas, das über die Linie reicht
-    if (o.gefahr > 0) for (const g of z.glaeser) if (!g.flug && !g.weg && g.y - g.r < K.LINIE) ellipse(g.x, g.y, g.r * (ruhig ? 1.25 : 1.2 + .12 * Math.sin(jetzt / 90)), Math.max(2.5, 4 * F), '#fff', .9);
+    if (o.gefahr > 0) for (const g of z.glaeser) if (!g.flug && !g.weg && g.y - g.r < soll) ellipse(g.x, g.y, g.r * (ruhig ? 1.25 : 1.2 + .12 * Math.sin(jetzt / 90)), Math.max(2.5, 4 * F), '#fff', .9);
 
     // Gläser von hinten nach vorn, das bereite Glas zuletzt
     ordnung.length = 0; for (const g of z.glaeser) ordnung.push(g); ordnung.sort(nachTiefe);
